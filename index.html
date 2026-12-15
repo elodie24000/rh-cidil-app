@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype RH CIDIL</title>
+<meta name="claude:search" content="Prototype cliquable d'une application de suivi des salariés en insertion, calquée sur un classeur Excel de planning : planning prévisionnel du mois (X, NT, 3,5), saisie quotidienne par l'encadrant des heures faites, heures en plus ou en moins et codes d'absence, prime panier, feuille de présence signée en fin de semaine, demandes de congés validées par la direction, suivi des récupérations et export vers le classeur. Trois vues : encadrant, direction, planning et paie. Données fictives.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--pn:light-dark(#fff,#221f1c);--ink:light-dark(#141414,#efece7);--mut:light-dark(#5d5850,#aaa49b);--ln:light-dark(#d6d1c9,#3a3530);--br:#c8371e;--brs:light-dark(#fbe6e0,#3b1f19);--ok:light-dark(#2f7d4f,#5fbf86);--we:light-dark(#efece7,#1d1a18);--org:light-dark(#fde3c8,#4a3020)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(18px,3vw,40px);padding-inline:max(4vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header.band{background:#141414;color:#f3f0ea;padding-block:18px}
+header .in{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0;font-weight:700}
+h1 span{color:#ff7a5c}
+header p{margin:4px 0 0;color:#bdb7ad;font-size:14px}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0 0 6px}
+h3{font-size:18px;margin:0 0 8px}
+.seg{display:flex;flex-wrap:wrap;background:#2a2724;border-radius:12px;padding:4px;gap:4px}
+.seg button{background:none;border:0;color:#e9e4dc;font:inherit;font-weight:500;padding:10px 16px;border-radius:9px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--br);color:#fff}
+button,select,input,textarea{font:inherit}
+button{cursor:pointer}
+.b{background:var(--ink);color:var(--bg);border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:500}
+.b.r{background:var(--br);color:#fff}
+.b.g{background:none;color:var(--ink);border:1.5px solid var(--ln)}
+.b:disabled{opacity:.4;cursor:default}
+select,input,textarea{font-size:16px;background:var(--pn);color:var(--ink);border:1.5px solid var(--ln);border-radius:9px;padding:9px 10px;min-height:44px;max-width:100%}
+:focus-visible{outline:3px solid var(--br);outline-offset:2px}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--ln);margin-bottom:18px}
+.tabs button{background:none;border:0;padding:12px 14px;min-height:44px;color:var(--mut);font-weight:500;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--br)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;justify-content:space-between;margin-bottom:16px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.days button{background:var(--pn);border:1.5px solid var(--ln);border-radius:10px;padding:6px 12px;min-height:44px;color:var(--ink);text-align:center;line-height:1.2}
+.days button small{display:block;color:var(--mut);font-size:13px}
+.days button[aria-pressed=true]{border-color:var(--br);background:var(--brs)}
+.days button:disabled{opacity:.4}
+.note{background:var(--brs);border-left:4px solid var(--br);padding:12px 14px;border-radius:6px;margin-bottom:10px}
+.note.k{background:var(--pn);border-color:var(--ok)}
+ul.l{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.emp{background:var(--pn);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1.2fr) 7.5em minmax(0,1fr) auto;gap:8px 14px;align-items:center}
+.emp .who span,.mut{color:var(--mut);font-size:14px}
+.emp .who span{display:block}
+.emp details{grid-column:1/-1;font-size:14px}
+.emp summary{color:var(--mut);cursor:pointer;min-height:32px;display:flex;align-items:center}
+.emp small{grid-column:1/-1;color:var(--mut)}
+.emp.lock{opacity:.75}
+.emp.nt{grid-template-columns:minmax(0,1fr) auto;opacity:.7}
+.emp .lat{grid-column:1/-1;justify-self:start}
+.emp input.hl{border-color:var(--br);box-shadow:0 0 0 3px var(--brs)}
+.dl{font-weight:700;font-variant-numeric:tabular-nums}
+.dl.m{color:var(--br)}.dl.p{color:var(--ok)}
+.pan{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px}
+.pan input{width:22px;height:22px;min-height:0;accent-color:var(--br)}
+@media(max-width:720px){.emp{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.emp .who{grid-column:1/-1}}
+.chip{display:inline-block;color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:500;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px}
+.pnl{background:var(--pn);border-radius:12px;padding:16px 18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--pn);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--ln);vertical-align:top}
+th{font-size:14px;color:var(--mut);font-weight:500;background:light-dark(#f4f2ee,#2a2622)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.big{font-weight:700;font-size:18px}
+tr.click{cursor:pointer}tr.click:hover td,tr.sel td{background:var(--brs)}
+table.paie{font-size:14px}table.paie td,table.paie th{border:1px solid var(--ln);padding:4px 8px}table.paie th{text-align:center}table.paie tr.top td{border-top:2px solid var(--ink)}table.paie td.lb{white-space:nowrap}table.paie td.cm{min-width:220px;font-size:13px}
+.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+table.grid{font-size:13px;width:auto}
+table.grid th,table.grid td{padding:4px 3px;text-align:center;min-width:30px;border:1px solid var(--ln)}
+table.grid th:first-child,table.grid td:first-child{text-align:left;white-space:nowrap;padding-inline:8px;min-width:150px}
+table.grid td.we,table.grid th.we{background:var(--we);color:var(--mut)}
+table.grid td.fe{background:var(--we);color:var(--mut);font-size:11px}
+table.grid button{background:none;border:0;width:100%;min-height:30px;font:inherit;font-weight:500;color:var(--ink);border-radius:4px}
+table.grid button.NT{color:var(--mut)}table.grid button.h{color:#0e7c86}
+table.grid button.ov{background:var(--org)}
+table.grid button.rl{text-decoration:underline;text-underline-offset:3px;font-weight:700}
+table.grid tr.o td{background:var(--org)}
+.sig{height:44px;background:#fff;border-radius:6px;border:1px solid var(--ln)}
+.ok{color:var(--ok);font-weight:500}
+.warn{color:var(--br);font-weight:500}
+#modal{position:fixed;inset:0;background:rgba(10,8,6,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#modal.on{display:flex}
+#modal .box{background:var(--bg);border-radius:16px;padding:20px;width:min(600px,100%);max-height:92vh;overflow:auto}
+#pad{width:100%;height:200px;background:#fff;border-radius:10px;border:2px dashed #b9b2a7;touch-action:none;display:block}
+.hyp{background:#141414;color:#e9e4dc}
+.hyp h2{color:#fff}
+.hyp ol{columns:2 320px;column-gap:40px;padding-left:20px;margin:12px 0 0}
+.hyp li{margin-bottom:10px;break-inside:avoid}
+.hyp b{color:#ff9a80}
+.err{color:var(--br);font-size:14px;min-height:20px}
+@media(prefers-reduced-motion:no-preference){.b,.days button{transition:background .15s}}
+@media(max-width:600px){table:not(.grid){font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+
+.emp.todo{border-left:4px solid var(--br);padding-left:8px}.emp .who .b{margin-top:6px}
+.mail h4{margin:16px 0 2px;font-size:16px}.mail table{font-size:14px}
+.jt{display:flex;gap:0;border-bottom:2px solid var(--br);margin:8px 0 14px;overflow-x:auto}
+.jt button{flex:1;min-width:84px;background:var(--pn);border:1.5px solid var(--ln);border-bottom:0;border-radius:10px 10px 0 0;padding:8px 6px;min-height:52px;color:var(--ink);line-height:1.25;text-align:center;font:inherit;cursor:pointer;margin-right:4px}
+.jt button small{display:block;font-size:13px}
+.jt button[aria-pressed=true]{background:var(--br);border-color:var(--br);color:#fff}.jt button[aria-pressed=true] small{color:#fff}
+.jt button:disabled{opacity:.45;cursor:default}
+table.wk td{padding:0}table.wk td button,table.wk th button{background:none;border:0;width:100%;min-height:40px;padding:4px 6px;color:inherit;font:inherit;cursor:pointer}
+table.wk th button:disabled{cursor:default;opacity:.6}
+table.wk td.sel,table.wk th.sel{background:var(--brs)}
+table.wk td.todo button,.warn{color:var(--br);font-weight:700}
+table.wk td.ok button{color:var(--ok)}table.wk td.p button{color:var(--ok);font-weight:600}table.wk td.m button{color:var(--br);font-weight:600}
+table.wk td.fu{color:var(--mut)}table.wk td.fu button{color:var(--mut)}
+.login{max-width:420px;margin:30px auto;display:grid;gap:12px}.lnk{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0}.sync{font-size:14px}.sync.err{color:#ffd2c8;font-weight:700}body.auth #roles{display:none}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#c8371e"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+</head><body>
+<header class="band"><div class="in">
+<div><h1>CIDIL <span>·</span> suivi des salariés</h1><p id="who"></p></div>
+<div class="seg" id="roles" hidden role="group" aria-label="Je suis">
+<button data-a="role" data-v="eti">Encadrant</button><button data-a="role" data-v="dir">Direction</button><button data-a="role" data-v="rh">Planning et paie</button>
+</div></div></header>
+<main class="band"><div class="in" id="app"></div></main>
+<div id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
+<script>
+{
+let ROLES=['eti'];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=k=>{const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)};
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const JF=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+const JL=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+const JI=['D','L','M','M','J','V','S'];
+const MF=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const fd=k=>{const d=parse(k);return JF[d.getDay()]+' '+d.getDate()+' '+MF[d.getMonth()]};
+const fds=k=>{if(!k)return '';const d=parse(k);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
+const nf=x=>(Math.round(x*100)/100).toLocaleString('fr-FR');
+const sg=x=>(x>0?'+':x<0?'−':'')+nf(Math.abs(x));
+const TODAY=new Date(),TK=key(TODAY);
+const monday=d=>add(d,-((d.getDay()+6)%7));
+const wdays=m=>[0,1,2,3,4].map(i=>key(add(m,i)));
+const monthDays=ym=>{const[a,b]=ym.split('-').map(Number);const n=new Date(a,b,0).getDate();return Array.from({length:n},(_,i)=>key(new Date(a,b-1,i+1)))};
+const ML=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const mlab=ym=>{const[a,b]=ym.split('-').map(Number);return ML[b-1]+' '+a},Mlab=ym=>{const s=mlab(ym);return s[0].toUpperCase()+s.slice(1)};
+let MONTH=monthDays(TK.slice(0,7));
+const START='2027-01-01';
+const RK=()=>{const o=[];for(let d=parse(START);key(d)<=TK;d=add(d,1))o.push(key(d));return o};
+const FERIES=['2026-12-25','2027-01-01','2027-03-29','2027-05-01','2027-05-06','2027-05-08','2027-05-17','2027-07-14','2027-08-15','2027-11-01','2027-11-11','2027-12-25','2028-01-01','2028-04-17','2028-05-01','2028-05-08','2028-05-25','2028-06-05','2028-07-14','2028-08-15','2028-11-01','2028-11-11','2028-12-25'];
+const TEAMS=[['Maraîchage',''],['Espace Vert',''],['Bâtiment',''],['Conserverie / Traiteur',''],['Boutique',''],['Logistique',''],['Accueil','']];
+const CODES=[['ANJ','Absence non justifiée','#c8371e'],['AJ','Absence justifiée','#8a5a00'],['AM','Arrêt maladie','#a33a6b'],['CP','Congés payés','#2b62c4'],['CP.S','Congés payés spéciaux','#4f7fd6'],['Réc','Récupération','#6b4fa3'],['SUSP.','Suspension du contrat','#4a4a4a'],['IM','Immersion','#0e7c86'],['CSS','Congés sans solde','#7a746c'],['AT','Accident du travail','#b0461a']];
+const CN=Object.fromEntries(CODES.map(c=>[c[0],c]));
+const PAIE=[['Congés payés','CP'],['Congés sans solde','CSS'],['Congés spéciaux','CP.S'],['Absence injustifiée','ANJ'],['Maladie','AM'],['Accident du travail','AT'],['Immersion','IM'],['Récupération','Réc'],['Primes Paniers','PP'],['Suspension de contrat','SUSP.']];
+const TOTC=['ANJ','Réc','CP','AM','P.P','SUSP.','IM','CP.S'];
+const chip=c=>c?`<span class="chip" style="background:${CN[c][2]}">${esc(c)}</span>`:'';
+let S={emp:[],rec:{},val:{},req:[],rmv:[],prev:{},prm:{notif:'soir',vday:{}}};
+// ---- Données partagées (Supabase) ----
+const SB_URL='https://ulvrwtwxzhlrplvbcsrd.supabase.co',SB_KEY='sb_publishable_dxH_p3Wo4Suin-QejMzRVg_NQ_MjwfQ';
+let sb=null,PROFIL=null,PROFILS=[],SNAP=null,syncing=false,syncErr='';
+const TBL={
+  rh_salaries:{flat:()=>Object.fromEntries(S.emp.map(e=>[e.id,e])),row:(k,v)=>({id:k,data:v}),pk:['id'],key:r=>r.id,val:r=>r.data},
+  rh_saisies:{flat:()=>{const o={};for(const j in S.rec)for(const s in S.rec[j])o[j+'|'+s]=S.rec[j][s];return o},row:(k,v)=>{const[j,s]=k.split('|');return{jour:j,salarie:s,data:v}},pk:['jour','salarie'],key:r=>r.jour+'|'+r.salarie,val:r=>r.data},
+  rh_semaines:{flat:()=>{const o={};for(const j in S.val)for(const s in S.val[j])o[j+'|'+s]=S.val[j][s];return o},row:(k,v)=>{const[j,s]=k.split('|');return{lundi:j,salarie:s,data:v}},pk:['lundi','salarie'],key:r=>r.lundi+'|'+r.salarie,val:r=>r.data},
+  rh_demandes:{flat:()=>Object.fromEntries(S.req.map(q=>[q.id,q])),row:(k,v)=>({id:k,data:v}),pk:['id'],key:r=>r.id,val:r=>r.data},
+  rh_recup:{flat:()=>Object.fromEntries(S.rmv.map(m=>[m.id,m])),row:(k,v)=>({id:k,data:v}),pk:['id'],key:r=>r.id,val:r=>r.data},
+  rh_planning:{flat:()=>{const o={};for(const s in S.prev)for(const j in S.prev[s])o[s+'|'+j]=S.prev[s][j];return o},row:(k,v)=>{const[s,j]=k.split('|');return{salarie:s,jour:j,valeur:v}},pk:['salarie','jour'],key:r=>r.salarie+'|'+r.jour,val:r=>r.valeur},
+  rh_parametres:{flat:()=>({prm:S.prm}),row:(k,v)=>({cle:k,data:v}),pk:['cle'],key:r=>r.cle,val:r=>r.data}};
+const flatAll=()=>Object.fromEntries(Object.entries(TBL).map(([t,c])=>[t,Object.fromEntries(Object.entries(c.flat()).map(([k,v])=>[k,JSON.stringify(v)]))]));
+function fromRows(rows){
+  S={emp:[],rec:{},val:{},req:[],rmv:[],prev:{},prm:{notif:'soir',vday:{}}};
+  for(const r of rows.rh_salaries)S.emp.push(r.data);S.emp.sort((a,b)=>(a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr'));
+  for(const r of rows.rh_saisies)(S.rec[r.jour]??={})[r.salarie]=r.data;
+  for(const r of rows.rh_semaines)(S.val[r.lundi]??={})[r.salarie]=r.data;
+  for(const r of rows.rh_demandes)S.req.push(r.data);S.req.sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  for(const r of rows.rh_recup)S.rmv.push(r.data);
+  for(const r of rows.rh_planning)(S.prev[r.salarie]??={})[r.jour]=r.valeur;
+  for(const r of rows.rh_parametres)if(r.cle==='prm')S.prm=r.data;
+  S.prm.vday??={};
+}
+async function charger(){
+  const rows={};
+  await Promise.all(Object.keys(TBL).map(async t=>{let all=[],from=0;for(;;){const{data,error}=await sb.from(t).select('*').range(from,from+999);if(error)throw error;all=all.concat(data);if(data.length<1000)break;from+=1000}rows[t]=all}));
+  fromRows(rows);SNAP=flatAll();
+  try{localStorage.setItem('rh-cache',JSON.stringify({S,SNAP}))}catch(e){}
+}
+const pending=()=>{if(!SNAP)return false;const now=flatAll();for(const t in now){const a=now[t],b=SNAP[t];for(const k in a)if(a[k]!==b[k])return true;for(const k in b)if(!(k in a))return true}return false};
+async function pousser(){
+  if(!sb||!SNAP||syncing)return;syncing=true;
+  try{const now=flatAll();
+    for(const t in now){const c=TBL[t],a=now[t],b=SNAP[t],up=[],del=[];
+      for(const k in a)if(a[k]!==b[k])up.push(c.row(k,JSON.parse(a[k])));
+      for(const k in b)if(!(k in a))del.push(k);
+      for(let i=0;i<up.length;i+=200){const{error}=await sb.from(t).upsert(up.slice(i,i+200).map(r=>({...r,maj:new Date().toISOString()})),{onConflict:c.pk.join(',')});if(error)throw error}
+      for(const k of del){let q=sb.from(t).delete();const r=c.row(k,null);for(const p of c.pk)q=q.eq(p,r[p]);const{error}=await q;if(error)throw error}
+      for(const k in a)b[k]=a[k];for(const k of del)delete b[k]}
+    syncErr='';
+  }catch(e){syncErr=e?.message||'erreur'}
+  finally{syncing=false;try{localStorage.setItem('rh-cache',JSON.stringify({S,SNAP}))}catch(e){}etat()}
+  if(!syncErr&&pending())pousser();
+}
+const save=()=>{try{localStorage.setItem('rh-cache',JSON.stringify({S,SNAP}))}catch(e){}etat();pousser()};
+function etat(){const b=$('#sync');if(!b)return;const p=pending();b.textContent=syncErr?'⚠ Pas enregistré en ligne ('+syncErr+'). Nouvel essai bientôt.':p||syncing?'Enregistrement…':'✓ Enregistré';b.className='sync'+(syncErr?' err':'')}
+async function rafraichir(){
+  if(!sb||!PROFIL||syncing||pending()||document.querySelector('#modal.on'))return;
+  const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.closest('#app'))return;
+  try{await charger();render()}catch(e){}
+}
+setInterval(()=>{if(syncErr||pending())pousser();else rafraichir()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')rafraichir()});
+window.addEventListener('online',()=>pousser());
+
+function ecranConnexion(msg){
+  document.body.classList.add('auth');
+  $('#app').innerHTML=`<div class="pnl login"><h2>Connexion</h2><p class="mut">Avec l'adresse email du CIDIL et ton mot de passe.</p>
+  <label class="f">Email<input type="email" id="lg-e" autocomplete="username" inputmode="email"></label>
+  <label class="f">Mot de passe<input type="password" id="lg-p" autocomplete="current-password"></label>
+  <div class="err" id="lg-err">${esc(msg||'')}</div><button class="b r" data-a="login">Se connecter</button>
+  <p class="mut" style="font-size:14px">Mot de passe oublié : demande à la personne qui gère l'appli de le réinitialiser.</p></div>`;
+}
+function ecranMdp(){
+  $('#app').innerHTML=`<div class="pnl login"><h2>Choisis ton mot de passe</h2><p class="mut">C'est ta première connexion : remplace le mot de passe provisoire par un mot de passe à toi (8 caractères au moins).</p>
+  <label class="f">Nouveau mot de passe<input type="password" id="np-1" autocomplete="new-password"></label>
+  <label class="f">Encore une fois<input type="password" id="np-2" autocomplete="new-password"></label>
+  <div class="err" id="np-err"></div><button class="b r" data-a="newpw">Enregistrer</button></div>`;
+}
+async function apresConnexion(user){
+  const email=(user.email||'').toLowerCase();
+  const{data,error}=await sb.from('rh_profils').select('*');
+  if(error){ecranConnexion('Erreur : '+error.message);return}
+  PROFILS=data;PROFIL=data.find(p=>p.email.toLowerCase()===email);
+  if(!PROFIL){await sb.auth.signOut();ecranConnexion("Ce compte n'a pas accès à l'appli RH.");return}
+  if(user.user_metadata?.mdp_provisoire){ecranMdp();return}
+  for(const t of ETIS)t[1]=PROFILS.filter(p=>p.role==='eti'&&p.equipe===t[0]).map(p=>p.nom).join(' et ');
+  for(const t of TEAMS){const g=ETIS.find(x=>x[2].includes(t[0]));t[1]=g?g[1]:''}
+  try{await charger()}catch(e){const c=JSON.parse(localStorage.getItem('rh-cache')||'null');if(c){S=c.S;SNAP=c.SNAP;syncErr='hors ligne'}else{ecranConnexion('Erreur de chargement : '+(e.message||e));return}}
+  ROLES=PROFIL.role==='eti'?['eti']:['eti','dir','rh'];
+  U.role=PROFIL.role==='eti'?'eti':PROFIL.role==='dir'?'dir':'rh';
+  if(PROFIL.role==='eti'&&PROFIL.equipe)U.eq=PROFIL.equipe;
+  document.body.classList.remove('auth');
+  $('#who').innerHTML=`${esc(PROFIL.nom)} · <span id="sync" class="sync"></span> · <button class="lnk" data-a="logout">Se déconnecter</button>`;
+  document.querySelectorAll('#roles button').forEach(b=>b.hidden=!ROLES.includes(b.dataset.v));
+  render();etat();
+}
+async function demarrer(){
+  if(!window.supabase){ecranConnexion("Impossible de charger l'appli : vérifie la connexion internet.");return}
+  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  const{data}=await sb.auth.getSession();
+  if(data.session)apresConnexion(data.session.user);else ecranConnexion();
+}
+
+const U={rcs:'',rce:'',abs:false,role:'eti',eq:'Bâtiment',tab:'pres',day:TK,rt:'prev',fe:'',det:'',cge:'',cgdu:key(add(TODAY,14)),cgau:key(add(TODAY,19)),mois:TK.slice(0,7),flash:''};
+const EN=id=>S.emp.find(e=>e.id===id);
+const nm=e=>esc(e.nom+' '+e.prenom);
+const active=(e,k)=>e.debut<=k&&!e.sortie;
+const ETIS=[['Maraîchage','',['Maraîchage']],['Espace Vert','',['Espace Vert']],['Bâtiment','',['Bâtiment']],['Conserverie et Boutique','',['Conserverie / Traiteur','Boutique']],['Logistique','',['Logistique']]];
+const EQS=q=>(ETIS.find(t=>t[0]===q)||[0,0,[q]])[2];
+const team=(q,k)=>S.emp.filter(e=>EQS(q).includes(e.eq)&&active(e,k));
+
+// planning
+const defPrev=(e,k)=>{const d=parse(k),w=d.getDay();if(w===0||w===6)return '';if(FERIES.includes(k))return 'F';const h=e.pt[w-1];return h?(h===3.5?'3,5':'X'):'NT'};
+const prev=(e,k)=>S.prev[e.id]?.[k]??defPrev(e,k);
+const PLIST=['X','NT','3,5',4,5,'CP','CP.S','Réc','ANJ','AM','IM','SUSP.'],PCODES=['CP','CP.S','Réc','ANJ','AM','IM','SUSP.','AJ','CSS','AT'];
+const shown=(e,k)=>{const r=recOf(e,k),p=prev(e,k);if(!r)return{v:p,rl:0};return{v:r.c?r.c:((r.h??ph(e,k))===ph(e,k)?(PCODES.includes(p)?'X':p):r.h),rl:1}};
+const ph=(e,k)=>{const p=prev(e,k),w=parse(k).getDay();return typeof p==='number'?p:(p==='X'||PCODES.includes(p))?(e.pt[w-1]||7):p==='3,5'?3.5:0};
+const pv=p=>typeof p==='number'?nf(p):p;
+const recOf=(e,k)=>S.rec[k]?.[e.id];
+function calc(e,k){const r=recOf(e,k),p=ph(e,k);if(!r){const v=prev(e,k);if(!PCODES.includes(v))return null;return v==='CP'||v==='CP.S'?{f:p,d:0,c:v,pp:false,plan:1}:v==='Réc'?{f:0,d:-p,c:v,pp:false,plan:1}:{f:0,d:0,c:v,pp:false,plan:1}}
+  if(!r.c)return{f:r.h??p,d:(r.h??p)-p,c:'',pp:r.pp,wait:r.h==null};if(r.c==='Réc')return{f:0,d:-p,c:r.c,pp:false};if(r.c==='CP'||r.c==='CP.S')return{f:p,d:0,c:r.c,pp:false};return{f:0,d:0,c:r.c,pp:false}}
+function tot(e,keys){const o={f:0,d:0,pp:0,p:0,j:0,c:{},ret:0,plus:0,cpd:[],obs:[]};for(const c of CODES)o.c[c[0]]=0;
+  for(const k of keys){o.p+=ph(e,k);const x=calc(e,k),r=recOf(e,k);if(!x)continue;o.f+=x.f;o.d+=x.d;if(x.pp)o.pp++;if(x.c)o.c[x.c]++;else if(x.f>0)o.j++;if(!x.c&&x.d<0)o.ret-=x.d;if(!x.c&&x.d>0)o.plus+=x.d;if(x.c==='CP'||x.c==='CP.S')o.cpd.push(parse(k).getDate());if(r?.com)o.obs.push(fd(k)+' : '+r.com)}return o}
+const cpDates=a=>{const out=[];for(let i=0;i<a.length;i++){let j=i;while(j+1<a.length&&a[j+1]-a[j]<=3)j++;out.push(j>i?'du '+a[i]+' au '+a[j]:'le '+a[i]);i=j}return out.join(', ')};
+const rmvSum=e=>S.rmv.filter(m=>m.e===e.id&&(m.etat||'accepte')==='accepte').reduce((a,m)=>a+m.h,0);
+const recSolde=e=>e.recup0+tot(e,RK()).d+rmvSum(e);
+const nbJ=(du,au)=>{let n=0;for(let d=parse(du);key(d)<=au;d=add(d,1)){if(d.getDay()===0||FERIES.includes(key(d)))continue;n++}return n};
+const dm=k=>{const d=parse(k);return pad(d.getDate())+'/'+pad(d.getMonth()+1)};
+const ranges=ks=>{const o=[];for(let i=0;i<ks.length;i++){let j=i;while(j+1<ks.length&&(parse(ks[j+1])-parse(ks[j]))/864e5<=3)j++;o.push(j>i?dm(ks[i])+' au '+dm(ks[j]):dm(ks[i]));i=j}return o.join(', ')};
+function paie(e,keys){const rows=Object.fromEntries(PAIE.map(([l,c])=>[c,{k:[],j:0,h:0}]));const ret=[],plus=[],aj=[],com=[];let rh=0,ph2=0;
+  for(const k of keys){const x=calc(e,k),r=recOf(e,k);if(!x)continue;
+    if(x.c&&rows[x.c]){const o=rows[x.c];o.k.push(k);o.j++;o.h+=ph(e,k)}
+    if(x.pp){const o=rows.PP;o.k.push(k);o.j++}
+    if(x.c==='AJ')aj.push(k);
+    if(!x.c&&x.d<0){ret.push(k);rh-=x.d}if(!x.c&&x.d>0){plus.push(k);ph2+=x.d}
+    if(r?.com&&!/^retard$/i.test(r.com))com.push(dm(k)+' : '+r.com)}
+  for(const c in rows)rows[c].d=c==='PP'?'':ranges(rows[c].k);
+  const cm=[];if(rh)cm.push('Retards / heures en moins : '+nf(rh)+' h ('+ret.map(dm).join(', ')+')');if(ph2)cm.push('Heures en plus : '+nf(ph2)+' h ('+plus.map(dm).join(', ')+')');if(aj.length)cm.push('Absence justifiée : '+aj.map(dm).join(', '));
+  return{rows,com:cm.concat(com),h:e.pt.reduce((a,b)=>a+b,0)}}
+const ACTV={'Maraîchage':'Maraîchage','Espace Vert':'Espaces Verts','Conserverie / Traiteur':'Transformation','Boutique':'Boutique','Bâtiment':'Bâtiment','Logistique':'Logistique'};
+const MOIS=['JANVIER','FÉVRIER','MARS','AVRIL','MAI','JUIN','JUILLET','AOÛT','SEPTEMBRE','OCTOBRE','NOVEMBRE','DÉCEMBRE'];
+const semN=k=>{const d=parse(k),t=new Date(d.getFullYear(),d.getMonth(),d.getDate()+3-((d.getDay()+6)%7)),w1=new Date(t.getFullYear(),0,4);return 1+Math.round(((t-w1)/864e5-3+((w1.getDay()+6)%7))/7)};
+function buildHebdo(X,wk,list,eti){
+  const wb=new X.Workbook(),days=[0,1,2,3,4,5,6].map(i=>key(add(parse(wk[0]),i))),wkey=wk[0],N=semN(wkey);
+  const thin={style:'thin'},med={style:'medium'},C=n=>({name:'Calibri',size:n}),CB=n=>({name:'Calibri',size:n,bold:true});
+  const box=(on,l)=>(on?'☑ ':'☐ ')+l;
+  for(const e of list){
+    const ws=wb.addWorksheet((e.nom+' '+e.prenom).slice(0,31),{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1,paperSize:9}});
+    ws.getColumn(1).width=26.3;for(let c=2;c<=8;c++)ws.getColumn(c).width=21.7;
+    const H={1:25.9,2:13.5,3:29.25,4:15,5:21,6:24.75,7:8.25,8:33,9:7.5,10:41.25,11:6.75,12:50.25,13:9.75,14:72,15:10.5,16:99,17:87,18:24,19:10.5,20:58.5,21:63};for(const r in H)ws.getRow(+r).height=H[r];
+    ws.mergeCells('A1:D1');Object.assign(ws.getCell('A1'),{value:'PLANNING HEBDOMADAIRE',font:{...CB(22),color:{argb:'FFC0504D'}},alignment:{horizontal:'right'}});
+    Object.assign(ws.getCell('E1'),{value:'Mois ',font:CB(18),alignment:{horizontal:'center'}});Object.assign(ws.getCell('F1'),{value:MOIS[parse(wkey).getMonth()],font:CB(18)});
+    Object.assign(ws.getCell('F2'),{value:'S.'+N,font:CB(11)});
+    Object.assign(ws.getCell('B3'),{value:'NOM',font:CB(20),alignment:{horizontal:'right'}});Object.assign(ws.getCell('C3'),{value:e.nom,font:CB(16),alignment:{horizontal:'center'},fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}}});
+    Object.assign(ws.getCell('E3'),{value:'Prénom',font:CB(20),alignment:{horizontal:'right'}});Object.assign(ws.getCell('F3'),{value:e.prenom,font:CB(16),fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}}});
+    ['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'].forEach((d,i)=>{const c=ws.getCell(5,i+2);Object.assign(c,{value:d,font:{...CB(11),italic:true},alignment:{horizontal:'center'},border:{left:i?thin:med,right:i===6?med:thin,top:med}});
+      const c6=ws.getCell(6,i+2);const dd=parse(days[i]);Object.assign(c6,{value:pad(dd.getDate())+'-'+['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][dd.getMonth()],font:{...CB(20),italic:true,color:{argb:'FF2E75B6'}},alignment:{horizontal:'center'},fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}},border:{left:i?thin:med,right:i===6?med:thin,bottom:med}})});
+    const lab={8:"Heure d'arrivée",10:'Heure de départ',12:"Nombre d'heures réalisées en + ou en -",14:'Absence',16:"Nature de l'activité",17:" Commentaires sur l'activité de la journée *",18:'Prime panier **',20:'Signature salariés',21:'Signature Encadrant'};
+    for(const r in lab){Object.assign(ws.getCell(+r,1),{value:lab[r],font:CB(13),alignment:{horizontal:'center',vertical:'middle',wrapText:true},border:{left:med,right:med,top:med,bottom:+r===20?thin:med}});
+      for(let i=0;i<7;i++){const c=ws.getCell(+r,i+2);c.border={left:i?thin:med,right:i===6?med:thin,top:med,bottom:+r===20?thin:med};c.alignment={horizontal:[14,16,17].includes(+r)?'left':'center',vertical:'middle',wrapText:true};c.font=C([14,16,17].includes(+r)?11:14);if(+r===12)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}}}}
+    const v=S.val[wkey]?.[e.id],act=ACTV[e.eq];
+    days.forEach((k,i)=>{if(i>4||k>TK&&!recOf(e,k))return;const col=i+2,r=recOf(e,k),x=calc(e,k),p=prev(e,k),code=r?r.c:PCODES.includes(p)?p:'';
+      const nt=!r&&!ph(e,k);const worked=r&&!r.c;
+      if(worked&&x)ws.getCell(12,col).value=x.d?sg(x.d).replace('−','-')+' h':'0';
+      const ab=code==='Réc'?'r':code==='CP'||code==='CP.S'?'cp':code?'a':nt?'nt':'';
+      ws.getCell(14,col).value=[box(ab==='nt','Non Travaillé'),box(ab==='cp','Congés Payés'+(code==='CP.S'?' (CP.S)':'')),box(ab==='r','Récupération'),box(ab==='a','Absence'+(ab==='a'?' ('+code+')':''))].join('\n');
+      ws.getCell(16,col).value=Object.values(ACTV).filter((a,j,arr)=>arr.indexOf(a)===j).map(a=>box(worked&&a===act,a)).join('\n');
+      const com=[r?.com,code==='IM'?'Immersion':code==='SUSP.'?'Suspension de contrat':'',r&&!r.ok?'Journée non validée':'',!r&&!nt&&!code?'Non saisi':''].filter(Boolean).join(' · ');if(com)ws.getCell(17,col).value=com;
+      Object.assign(ws.getCell(18,col),{value:worked&&r.pp?'☑':'☐',font:C(20)})});
+    for(let i=5;i<7;i++){ws.getCell(18,i+2).value='☐';ws.getCell(18,i+2).font=C(20)}
+    const vc=days.findIndex(k=>parse(k).getDay()===(S.prm.vday[U.eq]??5))+2;
+    if(v){if(v.etat==='signe'&&v.sig){const id=wb.addImage({base64:v.sig,extension:'png'});ws.addImage(id,{tl:{col:vc-1+0.05,row:19+0.05},ext:{width:150,height:70}})}
+      else ws.getCell(20,vc).value=v.etat==='eti'?'Absent / incapacité de signer : '+v.motif:'Bon pour accord, signé le '+v.at;
+      Object.assign(ws.getCell(21,vc),{value:'Validé par '+eti+'\n'+v.at,font:C(11)})}
+    else Object.assign(ws.getCell(20,vc),{value:'Pas encore signé',font:{...C(11),italic:true,color:{argb:'FFC0504D'}}});
+    Object.assign(ws.getCell('A22'),{value:'* Formation, animation, immersion, suspension contrat …',font:C(9)});Object.assign(ws.getCell('D22'),{value:'** Si déplacement hors des sites habituels : Souffrignac et Montbron',font:C(9)});
+  }
+  return wb;
+}
+async function hebdoXlsx(btn){const msg=$('#hmsg');btn.disabled=true;msg.textContent='Préparation du fichier...';
+  try{const dl=await window.claude?.use?.('downloads');if(!dl){msg.textContent="Le téléchargement n'est possible qu'en ouvrant la page dans claude.ai.";return}
+    const wk=wdays(monday(parse(U.day))),list=team(U.eq,U.day),eti=ETIS.find(t=>t[0]===U.eq)[1];
+    const X=await loadXL(),wb=buildHebdo(X,wk,list,eti),buf=await wb.xlsx.writeBuffer();msg.textContent='';
+    await dl.save({filename:hebdoName(wk[0]),data:buf});msg.textContent='Fichier enregistré.'}
+  catch(err){msg.textContent=err?.code==='declined'?'Téléchargement annulé.':'Le fichier n\'a pas pu être créé ('+(err?.code||err?.message||'erreur')+').'}
+  finally{btn.disabled=false}}
+const hebdoName=k=>'FICHIER HEBDO S'+semN(k)+' '+U.eq.replace(/[\/\\]/g,'-')+'.xlsx';
+function recapMail(wk,wkey,list,eti){
+  const vd=S.prm.vday[U.eq],dj=wk.find(k=>parse(k).getDay()===vd)||wk[4];
+  const non=list.filter(e=>!S.val[wkey]?.[e.id]);
+  return `<div class="pnl mail" style="margin-top:22px"><h3 style="margin-top:0">Email envoyé automatiquement le ${JL[vd]} à 17 h</h3>
+  <p class="mut" style="margin:0">De : Appli RH CIDIL<br>À : ${PROFILS.filter(p=>p.role==='paie').map(p=>esc(p.nom)+' &lt;'+esc(p.email)+'&gt;').join(', ')}</p>
+  <p style="margin:6px 0 12px"><b>Objet : Fichier hebdo S${semN(wkey)} · ${esc(U.eq)} · semaine du ${fd(wk[0])}</b></p>
+  <p>Bonjour,</p><p>Vous trouverez ci-joint le fichier hebdo de l'équipe ${esc(U.eq)} pour la semaine ${semN(wkey)} (du ${fd(wk[0])} au ${fd(dj)}) : une feuille par salarié (${list.length}), remplie à partir des saisies de l'encadrant, avec les signatures.</p>
+  ${non.length?`<p style="color:var(--br)"><b>Pas encore signés :</b> ${non.map(nm).join(', ')}</p>`:''}
+  <p>Bonne fin de semaine,<br>L'appli RH du CIDIL</p>
+  <div class="row" style="border-top:1px solid var(--ln);padding-top:10px"><span>📎 ${esc(hebdoName(wkey))}</span><button class="b r" data-a="hebdo">Télécharger la pièce jointe</button><span class="mut" id="hmsg"></span></div></div>`;
+}
+function cp(e){let pris=0,att=0;for(const k in S.rec){const r=S.rec[k][e.id];if(r?.c==='CP'&&!r.req)pris++}for(const k in S.prev[e.id]||{})if(S.prev[e.id][k]==='CP'&&!recOf(e,k))pris++;
+  for(const q of S.req)if(q.e===e.id){if(q.etat==='accepte')pris+=nbJ(q.du,q.au);else if(q.etat==='attente')att+=nbJ(q.du,q.au)}
+  return{sage:e.cpSage,pris,att,solde:e.cpSage-pris}}
+
+function render(){
+  if(!PROFIL)return;MONTH=monthDays(U.mois);if(!ROLES.includes(U.role))U.role=ROLES[0];
+  document.querySelectorAll('#roles button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===U.role)));
+  $('#app').innerHTML=(U.flash?`<div class="note k">${esc(U.flash)}</div>`:'')+(U.role==='eti'?vEti():U.role==='dir'?vDir():vRh());U.flash='';
+}
+const tabs=(cur,list,a)=>`<div class="tabs" role="group">${list.map(([v,l])=>`<button data-a="${a}" data-v="${v}" aria-pressed="${cur===v}">${l}</button>`).join('')}</div>`;
+
+function vEti(){
+  const wk=wdays(monday(parse(U.day))),wkey=wk[0],list=team(U.eq,U.day),eti=ETIS.find(t=>t[0]===U.eq)[1];
+  const work=list.filter(e=>ph(e,U.day)>0),miss=team(U.eq,TK).filter(e=>ph(e,TK)>0&&!recOf(e,TK)).length,vd=S.prm.vday[U.eq];
+  let h=`<div class="bar"><label class="f">Je suis l'encadrant de l'équipe<select id="eti-eq" data-u="eq"${PROFIL?.role==='eti'?' disabled':''}>${ETIS.map(t=>`<option value="${esc(t[0])}"${t[0]===U.eq?' selected':''}>${esc(t[0])} (${esc(t[1])})</option>`).join('')}</select></label>
+</div>`;
+  h+=tabs(U.tab,[['pres','Saisie du jour'],['val','Fin de semaine et signature'],['cg','Demande de congés et récup']],'tab');
+  if(U.tab==='pres'){
+    const todo=k=>list.filter(e=>k<=TK&&ph(e,k)>0&&!recOf(e,k)&&!PCODES.includes(prev(e,k))).length,tov=k=>list.filter(e=>{const r=recOf(e,k);return k<=TK&&r&&!r.ok&&!S.val[wkey]?.[e.id]}).length;
+    h+=`<div class="jt" role="group" aria-label="Jour de la semaine">${wk.map(k=>{const n=todo(k),d=parse(k);return `<button data-a="day" data-v="${k}" aria-pressed="${k===U.day}"${k>TK?' disabled':''}><b>${JL[d.getDay()][0].toUpperCase()+JL[d.getDay()].slice(1)}</b> ${d.getDate()}${(()=>{const v=tov(k);return k>TK?'<small>à venir</small>':n||v?`<small class="warn">${[n?n+' à saisir':'',v?v+' à valider':''].filter(Boolean).join(' · ')}</small>`:'<small class="ok">complet</small>'})()}</button>`}).join('')}</div>`;
+    h+=`<div class="bar"><h2>${fd(U.day)} · ${work.length} prévus au planning</h2></div><p class="mut" style="margin-top:0">Le matin, choisis le statut de chacun (Présent ou un code). Plus tard, en fin de journée ou le lendemain, indique les heures faites (en gris, les heures prévues), puis appuie sur « Valider la journée ».</p><ul class="l">${list.map(e=>{
+      const p=ph(e,U.day),r=recOf(e,U.day)||{},x=calc(e,U.day),lock=!!S.val[wkey]?.[e.id],dis=lock?' disabled':'';
+      const pr=prev(e,U.day);
+      if(!recOf(e,U.day)&&PCODES.includes(pr))return `<li class="emp nt"><div class="who"><b>${nm(e)}</b><span>${esc(CN[pr][1])}, prévu au planning</span></div>${chip(pr)}</li>`;
+      if(!p&&!r.c&&!(r.h>0))return `<li class="emp nt"><div class="who"><b>${nm(e)}</b><span>${pr==='F'?'Jour férié':'Repos prévu (NT)'}</span></div>${lock?'':`<button class="b g" data-a="ntwork" data-v="${e.id}">Il a travaillé ce jour</button>`}</li>`;
+      const has=!!recOf(e,U.day),nr=!has&&!lock,ok=!!r.ok,dz=lock||ok?' disabled':'';return `<li class="emp${lock?' lock':''}${nr?' todo':''}"><div class="who"><b>${nm(e)}</b><span>Prévu : ${nf(p)} h${EQS(U.eq).length>1?' · '+esc(e.eq):''}${e.dph?' · Dispositif Premières Heures':''}</span>${nr?'<span class="warn">À saisir</span>':!has?'':ok?'<span class="ok">Journée validée ✓</span>':'<span class="warn" style="font-weight:500">Statut noté, journée à valider</span>'}</div>
+      <label class="f">Heures faites<input type="number" min="0" max="12" step="0.25" inputmode="decimal" id="h-${e.id}" data-f="h" data-e="${e.id}" value="${r.c?0:(r.h??'')}" placeholder="${nf(p)}"${!has||r.c||lock||ok?' disabled':''}></label>
+      <label class="f">Statut<select id="c-${e.id}" data-f="c" data-e="${e.id}"${dz}><option value="-"${has?'':' selected'}>À saisir</option><option value=""${has&&!r.c?' selected':''}>Présent</option>${CODES.map(c=>`<option value="${c[0]}"${has&&r.c===c[0]?' selected':''}>${c[0]} · ${c[1]}</option>`).join('')}</select></label>
+      <div style="display:grid;gap:2px;justify-items:start"><label class="pan"><input type="checkbox" id="pp-${e.id}" data-f="pp" data-e="${e.id}"${r.pp?' checked':''}${!has||r.c||lock||ok?' disabled':''}> P.P</label>${has&&x&&!x.wait?`<span class="dl ${x.d<0?'m':x.d>0?'p':''}">${x.d?sg(x.d)+' h':'± 0 h'}</span>`:has?'<span class="mut">heures à saisir</span>':'<span class="mut">pas encore saisi</span>'}</div>
+      ${r.c==='ANJ'&&!lock&&!ok?`<div class="row lat"><span class="mut">Corriger l'ANJ :</span><button class="b g" data-a="late" data-v="${e.id}">Arrivé en retard</button><button class="b g" data-a="toam" data-v="${e.id}">Arrêt maladie</button><button class="b g" data-a="toaj" data-v="${e.id}">Absence justifiée</button></div>`:''}
+      <details${r.com?' open':''}><summary>Commentaire</summary><input id="co-${e.id}" data-f="com" data-e="${e.id}" placeholder="Ex. : retard bus, chantier à finir" value="${esc(r.com)}" style="width:100%"${dz}></details>${has&&!lock?`<div class="row">${ok?`<button class="b g" data-a="unok" data-v="${e.id}">Modifier</button>`:`<button class="b r" data-a="okday" data-v="${e.id}">Valider la journée</button>`}<span class="err" id="ok-${e.id}"></span></div>`:''}
+      ${lock?'<small>Semaine signée : plus modifiable ici.</small>':''}</li>`}).join('')}</ul>`;
+  }else if(U.tab==='val'){
+    h+=`<p class="mut" style="margin-top:0">Semaine du ${fd(wk[0])} au ${fd(wk[4])}. Tu vérifies, puis tu tends ton téléphone au salarié pour qu'il signe « bon pour accord ». S'il est absent, tu valides seul.</p><div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th class="n">Jours</th><th class="n">Heures faites / prévues</th><th class="n">En + ou en −</th><th>Codes</th><th class="n">P.P</th><th>Observations</th><th>Validation</th></tr></thead><tbody>${list.map(e=>{
+      const s=tot(e,wk),v=S.val[wkey]?.[e.id];
+      return `<tr><td><b>${nm(e)}</b></td><td class="n">${s.j}</td><td class="n">${nf(s.f)} / ${nf(s.p)}</td><td class="n"><span class="dl ${s.d<0?'m':s.d>0?'p':''}">${sg(s.d)}</span></td><td>${Object.entries(s.c).filter(([c,n])=>n).map(([c,n])=>`${chip(c)} ${n} j`).join(' ')}</td><td class="n">${s.pp}</td><td class="mut">${s.obs.map(esc).join('<br>')}</td>
+      <td>${v?(v.etat==='signe'?`<span class="ok">Signé</span><br><span class="mut">${esc(v.at)}</span>${v.sig?`<br><img class="sig" alt="Signature" src="${esc(v.sig)}">`:''}`:`<span class="ok">Validé par l'encadrant seul</span><br><span class="mut">${esc(v.at)} · ${esc(v.motif)}</span>`)
+        :`<div class="row"><button class="b r" data-a="sign" data-v="${e.id}">Valider et faire signer</button><button class="b g" data-a="nosig" data-v="${e.id}">Salarié absent<br>Incapacité de signer</button></div>`}</td></tr>`}).join('')}</tbody></table></div>`+recapMail(wk,wkey,list,eti);
+  }else h+=vConge(list);
+  return h;
+}
+function vConge(list){
+  if(!list.some(e=>e.id===U.cge))U.cge=list[0]?.id;
+  const e=EN(U.cge),n=U.cgdu&&U.cgau&&U.cgdu<=U.cgau?nbJ(U.cgdu,U.cgau):0,c=e?cp(e):null;
+  const mine=S.req.filter(q=>EQS(U.eq).includes(EN(q.e)?.eq)).slice().reverse();
+  const et={attente:['En attente de la directrice','#8a5a00'],accepte:['Acceptée','#2f7d4f'],refuse:['Refusée','#c8371e']};
+  return `<div class="grid2"><div class="pnl"><h3>Nouvelle demande, avec le salarié</h3><p class="mut" style="margin-top:0">Le salarié choisit ses dates avec toi et signe sur ton téléphone. La directrice reçoit un email et accepte ou refuse. Le solde baisse dès qu'elle accepte.</p><div style="display:grid;gap:10px">
+  <label class="f">Salarié<select id="cg-e" data-u="cge">${list.map(x=>`<option value="${x.id}"${x.id===U.cge?' selected':''}>${nm(x)}</option>`).join('')}</select></label>
+  <div class="row"><label class="f" style="flex:1">Du<input type="date" id="cg-du" data-u="cgdu" value="${esc(U.cgdu)}"></label><label class="f" style="flex:1">Au (inclus)<input type="date" id="cg-au" data-u="cgau" value="${esc(U.cgau)}"></label></div>
+  ${c?`<p style="margin:0">Soit <b>${n} jour${n>1?'s':''} ouvrables</b>. Solde : <b>${nf(c.solde)} j</b>${c.att?` (dont ${nf(c.att)} j déjà demandés)`:''}. Après acceptation : <b class="${c.solde-c.att-n<0?'warn':''}">${nf(c.solde-c.att-n)} j</b>.</p>`:''}
+  <div class="err" id="cg-err"></div><button class="b r" data-a="cgsign">Faire signer la demande</button></div></div>
+  <div class="pnl"><h3>Demandes de l'équipe</h3>${mine.length?`<ul class="l">${mine.map(q=>`<li style="border-bottom:1px solid var(--ln);padding-bottom:8px"><b>${nm(EN(q.e))}</b> · ${nbJ(q.du,q.au)} j<br><span class="mut">du ${fd(q.du)} au ${fd(q.au)}</span><br><span class="chip" style="background:${et[q.etat][1]}">${et[q.etat][0]}</span></li>`).join('')}</ul>`:'<p class="mut">Aucune demande.</p>'}</div></div>`+vRecup(list);
+}
+function vRecup(list){
+  if(!list.some(e=>e.id===U.rce))U.rce=list[0]?.id;const e=EN(U.rce),so=e?recSolde(e):0,mv=S.rmv.filter(m=>list.some(x=>x.id===m.e)).slice().reverse();
+  return `<div class="grid2" style="margin-top:16px"><div class="pnl"><h3>Récupérations : ajouter ou retirer des heures</h3><p class="mut" style="margin-top:0">En plus : le salarié a fait des heures à récupérer plus tard. En moins : il récupère des heures (part plus tôt, arrive plus tard…). La demande part à la directrice, qui accepte ou refuse. Les journées entières de récup se notent avec le code Réc dans la saisie du jour.</p><div style="display:grid;gap:10px">
+  <label class="f">Salarié<select id="rc-e" data-u="rce">${list.map(x=>`<option value="${x.id}"${x.id===U.rce?' selected':''}>${nm(x)}</option>`).join('')}</select></label>
+  ${e?`<p style="margin:0">Solde de récup actuel : <b class="${so<0?'warn':so>0?'ok':''}">${sg(so)} h</b></p>`:''}
+  <div class="row" role="group" aria-label="Sens">${[['p','+ En plus'],['m','− En moins']].map(([v,l])=>`<button class="b ${U.rcs===v?'r':'g'}" data-a="rcs" data-v="${v}" aria-pressed="${U.rcs===v}">${l}</button>`).join('')}</div>
+  <div class="row"><label class="f" style="flex:1">Nombre d'heures<input type="number" id="rc-h" min="0.25" step="0.25" inputmode="decimal" placeholder="Ex. : 1,5"></label><label class="f" style="flex:1">Date<input type="date" id="rc-k" value="${TK}"></label></div>
+  <label class="f">Motif (obligatoire)<input id="rc-m" placeholder="Ex. : chantier à finir, rendez-vous médical"></label>
+  <div class="err" id="rc-err"></div><button class="b r" data-a="rcsave">Envoyer à la directrice</button></div></div>
+  <div class="pnl"><h3>Demandes de récup de l'équipe</h3>${mv.length?`<ul class="l">${mv.map(m=>`<li style="border-bottom:1px solid var(--ln);padding-bottom:8px"><b>${nm(EN(m.e))}</b> · <span class="dl ${m.h<0?'m':'p'}">${sg(m.h)} h</span><br><span class="mut">le ${fd(m.k)} · ${esc(m.motif)}</span><br><span class="chip" style="background:${{attente:'#8a5a00',accepte:'#2f7d4f',refuse:'#c8371e'}[m.etat||'accepte']}">${{attente:'En attente de la directrice',accepte:'Acceptée',refuse:'Refusée'}[m.etat||'accepte']}</span></li>`).join('')}</ul>`:'<p class="mut">Aucun mouvement.</p>'}</div></div>`;
+}
+function vDir(){
+  const ratt=S.rmv.filter(m=>m.etat==='attente'),rdone=S.rmv.filter(m=>m.etat&&m.etat!=='attente').slice().reverse();
+  const rcard=m=>{const e=EN(m.e),so=recSolde(e);return `<li class="pnl"><div class="row" style="justify-content:space-between;align-items:start"><div><h3 style="margin:0">${nm(e)}</h3><span class="mut">${esc(e.eq)} · récupération</span></div><div style="text-align:right"><b style="font-size:24px" class="${m.h<0?'warn':'ok'}">${sg(m.h)} h</b><br><span class="mut">le ${fd(m.k)}</span></div></div>
+  <p style="margin:8px 0">${m.h<0?'Heures récupérées':'Heures à récupérer'} · ${esc(m.motif)}</p><p>Solde de récup aujourd'hui : <b>${sg(so)} h</b>. Après acceptation : <b>${sg(so+m.h)} h</b>.</p><p class="mut" style="font-size:14px">Demandé par l'encadrant ${esc(m.at)}</p>
+  <div class="row" style="margin-top:10px"><button class="b r" data-a="racc" data-v="${m.id}">Accepter</button><button class="b g" data-a="rref" data-v="${m.id}">Refuser</button></div></li>`};
+  const att=S.req.filter(q=>q.etat==='attente'),done=S.req.filter(q=>q.etat!=='attente').slice().reverse(),q0=att[0];
+  const card=q=>{const e=EN(q.e),c=cp(e),n=nbJ(q.du,q.au);return `<li class="pnl"><div class="row" style="justify-content:space-between;align-items:start"><div><h3 style="margin:0">${nm(e)}</h3><span class="mut">${esc(e.eq)} · ${nf(e.pt.reduce((a,b)=>a+b,0))} h/sem</span></div><div style="text-align:right"><b style="font-size:24px">${n} j</b><br><span class="mut">du ${fd(q.du)} au ${fd(q.au)}</span></div></div>
+  <p>Solde aujourd'hui : <b>${nf(c.solde)} j</b>. Après acceptation : <b class="${c.solde-n<0?'warn':''}">${nf(c.solde-n)} j</b>.</p>
+  <p class="mut" style="font-size:14px">Signée par le salarié ${esc(q.at)}${q.sig?'':' (signature de démo)'}</p>${q.sig?`<img class="sig" alt="Signature" src="${esc(q.sig)}">`:''}
+  <div class="row" style="margin-top:10px"><button class="b r" data-a="acc" data-v="${q.id}">Accepter</button><button class="b g" data-a="ref" data-v="${q.id}">Refuser</button></div></li>`};
+  const na=att.length+ratt.length;
+  return `<div class="bar"><h2>${na?na+' demande'+(na>1?'s':'')+' à traiter':'Aucune demande en attente'}</h2><span class="mut">Vue de la direction</span></div><h3>Congés payés</h3>
+  <div><ul class="l" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">${att.map(card).join('')||'<li class="pnl mut">Tout est traité.</li>'}</ul>
+</div>
+  <h3 style="margin-top:24px">Récupérations</h3><div><ul class="l" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">${ratt.map(rcard).join('')||'<li class="pnl mut">Tout est traité.</li>'}</ul>
+</div>
+  <h3 style="margin-top:24px">Décisions prises</h3><div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Dates</th><th class="n">Durée</th><th>Décision</th></tr></thead><tbody>${done.map(q=>`<tr><td><b>${nm(EN(q.e))}</b></td><td>du ${fd(q.du)} au ${fd(q.au)}</td><td class="n">${nbJ(q.du,q.au)} j</td><td class="${q.etat==='accepte'?'ok':'warn'}">${q.etat==='accepte'?'Acceptée':'Refusée'} <span class="mut">${esc(q.dirAt||'')}</span></td></tr>`).join('')}${rdone.map(m=>`<tr><td><b>${nm(EN(m.e))}</b></td><td>Récup le ${fd(m.k)}</td><td class="n">${sg(m.h)} h</td><td class="${m.etat==='accepte'?'ok':'warn'}">${m.etat==='accepte'?'Acceptée':'Refusée'} <span class="mut">${esc(m.dirAt||'')}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
+const moisSel=()=>{const[a,b]=U.mois.split('-').map(Number),p=key(new Date(a,b-2,1)).slice(0,7),n=key(new Date(a,b,1)).slice(0,7);return `<div class="row" role="group" aria-label="Mois"><button class="b g" data-a="mois" data-v="${p}" aria-label="Mois précédent">‹</button><b style="min-width:9em;text-align:center">${Mlab(U.mois)}</b><button class="b g" data-a="mois" data-v="${n}" aria-label="Mois suivant">›</button></div>`};
+const eqSel=()=>`<label class="f">Équipe<select id="f-eq" data-u="fe"><option value="">Toutes</option>${TEAMS.map(t=>`<option${U.fe===t[0]?' selected':''}>${esc(t[0])}</option>`).join('')}</select></label>`;
+function vRh(){
+  let h=tabs(U.rt,[['prev','Planning prévisionnel'],['mois','Suivi du mois'],['recup','Suivi des récup'],['cp','Congés payés'],['sal','Salariés'],['xl','Export Excel'],['par','Paramètres']],'rt');
+  const es=S.emp.filter(e=>!U.fe||e.eq===U.fe);
+  if(U.rt==='prev'){
+    h+=`<div class="bar"><div><h2>Planning de ${mlab(U.mois)}</h2><p class="mut" style="margin:0;max-width:80ch">Rempli par le secrétariat en début de mois, comme l'onglet « 01Prév ». Pour les jours passés, la case montre ce que l'encadrant a saisi (souligné). <b>Toutes les cases se modifient, à n'importe quelle date</b>, même une semaine déjà signée : par exemple une ANJ qui devient un arrêt maladie quand le certificat arrive. En orange, ce qui a été modifié.</p></div><div class="row">${moisSel()}${eqSel()}<button class="b g" data-a="resetprev">Revenir au planning type (ce mois)</button></div></div>
+    <div class="scroll"><table class="grid"><thead><tr><th>Nom Prénom</th>${MONTH.map(k=>{const w=parse(k).getDay();return `<th class="${w%6?'':'we'}">${JI[w]}<br>${parse(k).getDate()}</th>`}).join('')}<th>Équipe</th></tr></thead><tbody>${es.map(e=>`<tr><td>${nm(e)}</td>${MONTH.map(k=>{const p=prev(e,k),w=parse(k).getDay();if(!(w%6))return '<td class="we"></td>';if(p==='F')return '<td class="fe">férié</td>';const z=shown(e,k),q=z.v,ov=S.prev[e.id]?.[k]!==undefined||recOf(e,k)?.byPaie;return `<td><button data-a="cyc" data-e="${e.id}" data-v="${k}" class="${q==='NT'?'NT':q==='3,5'||typeof q==='number'?'h':''}${ov?' ov':''}${z.rl?' rl':''}"${CN[q]?` style="color:${CN[q][2]}"`:''} aria-label="${nm(e)} ${fd(k)} : ${esc(pv(q))}">${esc(pv(q))}</button></td>`}).join('')}<td class="mut">${esc(e.eq)}</td></tr>`).join('')}</tbody></table></div>`;
+  }else if(U.rt==='mois'){
+    const ks=MONTH,list=es.filter(e=>!U.abs||(()=>{const p=paie(e,ks);return PAIE.some(([l,c])=>c!=='PP'&&p.rows[c].j)||p.com.length})());
+    h+=`<div class="bar"><div><h2>Préparation des éléments variables de paie</h2><p class="mut" style="margin:0">${Mlab(U.mois)} : saisies jusqu'au ${fd(TK)} et congés déjà posés au planning. Même présentation que le tableau de la comptable, rempli tout seul à partir des saisies des encadrants et du planning. Clique un nom pour voir le détail jour par jour.</p></div><div class="row">${moisSel()}${eqSel()}<label class="pan"><input type="checkbox" id="f-abs" data-u="abs"${U.abs?' checked':''}> Seulement ceux qui ont des absences</label><button class="b r" data-a="xlsx">Exporter en Excel</button></div></div><p class="mut" id="xmsg" style="margin-top:-6px"></p>
+    <div class="scroll"><table class="paie"><thead><tr><th>Nom/prénom</th><th>Entrée le</th><th class="n">Horaires du contrat</th><th colspan="4">Absences (date / en jour / en heure)</th><th>Commentaires</th></tr></thead><tbody>${list.map(e=>{const p=paie(e,ks);return PAIE.map(([l,c],i)=>{const o=p.rows[c];return `<tr${i===0?' class="top"':''}>${i===0?`<td rowspan="10"><button class="lnk" data-a="det" data-v="${e.id}">${nm(e)}</button><br><span class="mut">${esc(e.eq)}</span></td><td rowspan="10">${fds(e.debut).replace(/\/20(\d\d)$/,'/$1')}</td><td rowspan="10" class="n">${nf(p.h)}</td>`:''}<td class="lb">${l}</td><td>${esc(o.d)}</td><td class="n">${o.j||''}</td><td class="n">${o.h?nf(o.h):''}</td>${i===0?`<td rowspan="10" class="cm">${p.com.map(esc).join('<br>')}</td>`:''}</tr>`}).join('')}).join('')}</tbody></table></div>`;
+    const e=EN(U.det);
+    if(e)h+=`<h3 style="margin-top:22px" id="det">${nm(e)} : détail jour par jour</h3><div class="scroll"><table class="grid"><thead><tr><th></th>${MONTH.map(k=>{const w=parse(k).getDay();return `<th class="${w%6?'':'we'}">${JI[w]}<br>${parse(k).getDate()}</th>`}).join('')}</tr></thead><tbody>
+    <tr class="o"><td>Planning prévisionnel</td>${MONTH.map(k=>{const p=prev(e,k);return `<td>${p==='F'?'':esc(pv(p))}</td>`}).join('')}</tr>
+    <tr><td>Nb heures effectuées</td>${MONTH.map(k=>{const x=calc(e,k);return `<td>${x&&x.f?nf(x.f):''}</td>`}).join('')}</tr>
+    <tr><td>Nb heures en + ou en −</td>${MONTH.map(k=>{const x=calc(e,k);return `<td class="dl ${x&&x.d<0?'m':x&&x.d>0?'p':''}">${x&&x.d?sg(x.d):''}</td>`}).join('')}</tr>
+    <tr><td>Code du jour</td>${MONTH.map(k=>{const x=calc(e,k);return `<td>${x?esc(x.c||(x.pp?'P.P':'')):''}</td>`}).join('')}</tr></tbody></table></div>`;
+  }else if(U.rt==='recup'){
+    const ks=RK();
+    h+=`<div class="bar"><div><h2>Situation des heures de récupération</h2><p class="mut" style="margin:0">Comme l'onglet « Suivi des récup » : solde de fin décembre 2026, puis chaque mois. En rouge, les contrats qui finissent dans moins de 45 jours avec un solde à régler.</p></div>${eqSel()}</div>
+    <div class="scroll"><table class="stack"><thead><tr><th>ASP</th><th>Équipe</th><th>Nom Prénom</th><th>Fin de contrat</th><th class="n">Jours restants</th><th class="n">Solde fin déc. 2026</th><th class="n">Depuis janvier 2027</th><th class="n">Ajouts / retraits encadrant</th><th class="n">Total</th></tr></thead><tbody>${es.map(e=>{const s=tot(e,ks),a=rmvSum(e),t=e.recup0+s.d+a,j=Math.round((parse(e.fin)-TODAY)/864e5);return `<tr><td>${esc(e.asp)}</td><td class="mut">${esc(e.eq)}</td><td><b>${nm(e)}</b></td><td>${fds(e.fin)}</td><td class="n ${j<45?'warn':''}">${j}</td><td class="n">${sg(e.recup0)}</td><td class="n">${sg(s.d)}</td><td class="n">${a?sg(a):''}</td><td class="n big ${j<45&&t?'warn':''}">${sg(t)} h</td></tr>`}).join('')}</tbody></table></div>`;
+  }else if(U.rt==='cp'){
+    h+=`<div class="bar"><div><h2>Congés payés</h2><p class="mut" style="margin:0;max-width:70ch">Le solde de départ vient de Sage au 31 décembre 2026 (chiffres inventés ici). L'appli retire les congés acceptés par la directrice et les jours codés CP. Sage reste la référence : on rapproche chaque mois.</p></div>${eqSel()}</div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Équipe</th><th class="n">Solde Sage au 31/12</th><th class="n">Pris ou acceptés</th><th class="n">Solde</th><th class="n">En attente</th></tr></thead><tbody>${es.map(e=>{const c=cp(e);return `<tr><td><b>${nm(e)}</b></td><td class="mut">${esc(e.eq)}</td><td class="n">${nf(c.sage)}</td><td class="n">${c.pris||''}</td><td class="n big${c.solde<0?' warn':''}">${nf(c.solde)}</td><td class="n mut">${c.att||''}</td></tr>`}).join('')}</tbody></table></div>`;
+  }else if(U.rt==='sal'){
+    h+=`<div class="bar"><h2>${S.emp.filter(e=>!e.sortie).length} salariés</h2><div class="row"><label class="b g" for="imp" style="display:inline-flex;align-items:center;cursor:pointer">Importer « Listes salariés » (CSV)</label><input type="file" id="imp" accept=".csv,.txt" hidden><button class="b r" data-a="edit" data-v="">Ajouter un salarié</button></div></div>
+    <p class="mut" style="margin-top:-6px">L'import lit le même tableau que « Listes salariés » : Salarié ; Début du premier contrat ; Fin dernier contrat ; Poste actuel ; Contrat ; Jour de repos. Dans Excel : Fichier, Enregistrer sous, CSV. L'appli en déduit le planning type de chacun.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Équipe</th><th>ASP</th><th>Début du premier contrat</th><th>Fin dernier contrat</th><th>Contrat</th><th>Jour de repos</th></tr></thead><tbody>${S.emp.map(e=>`<tr class="click" data-a="edit" data-v="${e.id}"><td><b>${nm(e)}</b>${e.sortie?'<br><span class="warn">sorti</span>':''}</td><td>${esc(e.eq)}</td><td>${esc(e.asp)}</td><td>${fds(e.debut)}</td><td>${fds(e.fin)}</td><td>${nf(e.pt.reduce((a,b)=>a+b,0))}h/s${e.dph?' · DPH':''}</td><td>${esc(e.repos)}</td></tr>`).join('')}</tbody></table></div>`;
+  }else if(U.rt==='xl'){
+    h+=`<div class="pnl" style="max-width:720px"><h2>Exporter la synthèse du mois</h2><p>Le fichier Excel reprend le « Tableau de préparation des éléments variables de paie » : une case par salarié avec ses absences (dates, jours, heures), ses primes paniers et les commentaires (retards, heures en plus). La comptable peut le retravailler.</p>
+    <div class="row"><label class="f">Mois<select id="x-m" disabled><option>${Mlab(U.mois)}</option></select></label>${eqSel()}<label class="pan"><input type="checkbox" id="f-abs2" data-u="abs"${U.abs?' checked':''}> Seulement ceux qui ont des absences</label></div>
+    <p><button class="b r" data-a="xlsx">Télécharger en Excel (.xlsx)</button></p><p class="mut" id="xmsg"></p></div>`;
+  }else{
+    h+=`<div class="grid2"><div class="pnl"><h3>Notifications aux encadrants</h3><p><b>8 h 30</b> : « Merci de renseigner les présences du jour. »</p><p><b>12 h et 16 h</b> : rappel, seulement s'il reste une ou plusieurs personnes non saisies. L'encadrant peut attendre qu'un retardataire arrive pour noter le retard, au lieu de mettre une absence.</p><p>Le jour de validation : « Merci de valider les relevés hebdomadaires. »</p></div>
+    <div class="pnl"><h3>Jour de validation de la semaine</h3>${ETIS.map((t,i)=>`<label class="f" style="margin-bottom:8px">${esc(t[0])}<select id="p-v-${i}" data-p="vday" data-k="${esc(t[0])}"><option value="4"${S.prm.vday[t[0]]==4?' selected':''}>Jeudi</option><option value="5"${S.prm.vday[t[0]]==5?' selected':''}>Vendredi</option></select></label>`).join('')}</div>
+    </div>`;
+  }
+  return h;
+}
+
+function setRec(t){
+  const id=t.dataset.e,f=t.dataset.f,e=EN(id);S.rec[U.day]??={};if(f==='c'&&t.value==='-'){if(S.rec[U.day][id])delete S.rec[U.day][id];save();render();return}const r=S.rec[U.day][id]??={h:null,c:'',pp:false,com:''};
+  if(f==='h')r.h=Math.max(0,Number(t.value)||0);else if(f==='pp')r.pp=t.checked;else r[f]=t.value;
+  if(f==='c'){if(r.c){r.h=0;r.pp=false}else if(r.h===0)r.h=null}
+  save();if(f!=='com')render();
+}
+const modal=html=>{$('#mbox').innerHTML=html;$('#modal').classList.add('on')};
+const close=()=>{$('#modal').classList.remove('on');$('#mbox').innerHTML=''};
+const stamp=()=>{const n=new Date();return fd(TK)+' à '+pad(n.getHours())+':'+pad(n.getMinutes())};
+let pad2=null;
+function padModal(head,act,id){
+  modal(`${head}<canvas id="pad"></canvas><div class="row" style="justify-content:space-between;margin-top:12px"><button class="b g" data-a="clr">Effacer</button><div class="row"><button class="b g" data-a="close">Annuler</button><button class="b r" id="sgo" data-a="${act}" data-v="${id}" disabled>Je signe</button></div></div>`);
+  const c=$('#pad'),r=devicePixelRatio||1;c.width=c.clientWidth*r;c.height=c.clientHeight*r;const x=c.getContext('2d');x.scale(r,r);x.lineWidth=2.4;x.lineCap='round';x.strokeStyle='#141414';
+  let dn=false;pad2={c,x,ink:false};
+  const pt=ev=>{const b=c.getBoundingClientRect();return[ev.clientX-b.left,ev.clientY-b.top]};
+  c.onpointerdown=ev=>{dn=true;c.setPointerCapture(ev.pointerId);x.beginPath();x.moveTo(...pt(ev))};
+  c.onpointermove=ev=>{if(!dn)return;x.lineTo(...pt(ev));x.stroke();pad2.ink=true;$('#sgo').disabled=false};
+  c.onpointerup=c.onpointercancel=()=>{dn=false};
+}
+let draft=null;
+const DAYS5=['Lundi','Mardi','Mercredi','Jeudi','Vendredi'];
+function empForm(){const d=draft;
+  modal(`<h2>${d.id?'Modifier':'Nouveau salarié'}</h2><div style="display:grid;gap:10px">
+  <div class="row"><label class="f" style="flex:1">NOM<input id="m-nom" value="${esc(d.nom)}"></label><label class="f" style="flex:1">Prénom<input id="m-pre" value="${esc(d.prenom)}"></label></div>
+  <div class="row"><label class="f" style="flex:1">Équipe<select id="m-eq">${TEAMS.map(t=>`<option${d.eq===t[0]?' selected':''}>${esc(t[0])}</option>`).join('')}</select></label><label class="f" style="flex:1">ASP<input id="m-asp" value="${esc(d.asp)}"></label></div>
+  <div class="row"><label class="f" style="flex:1">Début du premier contrat<input type="date" id="m-deb" value="${esc(d.debut)}"></label><label class="f" style="flex:1">Fin dernier contrat<input type="date" id="m-fin" value="${esc(d.fin)}"></label></div>
+  <fieldset style="border:1.5px solid var(--ln);border-radius:10px"><legend>Heures prévues chaque jour (0 = repos)</legend><div class="row">${DAYS5.map((j,i)=>`<label class="f" style="width:5.5em">${j}<input type="number" step="0.25" min="0" id="m-pt-${i}" value="${d.pt[i]}"></label>`).join('')}</div></fieldset>
+  <div class="row"><label class="f" style="flex:2">Jour de repos (comme dans votre liste)<input id="m-rep" value="${esc(d.repos)}"></label><label class="pan"><input type="checkbox" id="m-dph"${d.dph?' checked':''}> Dispositif Premières Heures</label></div>
+  <div class="row"><label class="pan"><input type="checkbox" id="m-sor"${d.sortie?' checked':''}> Salarié sorti (on ne le supprime pas)</label><label class="f" style="flex:1">Solde CP Sage au 31/12<input type="number" step="0.5" id="m-cp" value="${d.cpSage}"></label><label class="f" style="flex:1">Solde récup fin déc.<input type="number" step="0.25" id="m-rc" value="${d.recup0}"></label></div>
+  <div class="err" id="m-err"></div><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="savee">Enregistrer</button></div>
+  ${d.id?`<fieldset style="border:1.5px solid var(--br);border-radius:10px"><legend>Changer le jour de repos pour une semaine seulement</legend><p class="mut" style="margin:0 0 8px">Le salarié demande à prendre son repos un autre jour. Le planning de la semaine est modifié, son planning habituel ne change pas.</p><div class="row" style="align-items:end">
+  <label class="f">Semaine du<select id="sw-w">${[...new Set(MONTH.map(k=>key(monday(parse(k)))))].filter(k=>k>=key(monday(TODAY))).map(k=>`<option value="${k}">${fd(k)}</option>`).join('')}</select></label>
+  <label class="f">Il travaille le<select id="sw-o">${DAYS5.map((j,i)=>`<option value="${i}"${!d.pt[i]?' selected':''}>${j}</option>`).join('')}</select></label>
+  <label class="f">et se repose le<select id="sw-n">${DAYS5.map((j,i)=>`<option value="${i}"${d.pt[i]&&!d.pt[i+1]?'':''}>${j}</option>`).join('')}</select></label>
+  <button class="b r" data-a="swaprest">Changer</button></div><div class="err" id="sw-err"></div></fieldset>`:''}</div>`)}
+function parseRepos(txt,h){const t=String(txt||'').toLowerCase(),only=/que|seulement|uniquement/.test(t),u=[0,1,2,3,4].map(i=>{const j=DAYS5[i].toLowerCase(),m=t.indexOf(j);if(m<0)return only?0:1;const am=/^\s*(après-midi|apres-midi|aprem)/.test(t.slice(m+j.length));return only?(am?.5:1):(am?.5:0)});
+  const s=u.reduce((a,b)=>a+b,0)||1;return u.map(x=>Math.round(h/s*x*4)/4)}
+function importCSV(txt){
+  const dt=v=>{v=String(v||'').trim();let m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return m[3]+'-'+pad(m[2])+'-'+pad(m[1]);return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:''};
+  const norm=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();let n=0;
+  for(const line of txt.split(/\r?\n/)){if(!line.trim())continue;const c=line.split(/[;\t]/).map(x=>x.replace(/^"|"$/g,'').trim());if(norm(c[0]).startsWith('salari'))continue;
+    const deb=dt(c[1]),fin=dt(c[2]);if(!c[0]||!deb)continue;const w=c[0].split(/\s+/),i=w.findIndex(x=>x!==x.toUpperCase());const nom=(i<0?w:w.slice(0,i)).join(' '),pre=i<0?'':w.slice(i).join(' ');
+    const p=norm(c[3]);const eq=(TEAMS.find(t=>p.includes(norm(t[0]).slice(0,5)))||TEAMS.find(t=>p.includes('conserv')&&t[0].startsWith('Conserv'))||TEAMS[0])[0];
+    const h=Number((String(c[4]).match(/[\d,.]+/)||['0'])[0].replace(',','.'))||0;
+    S.emp.push({id:'I'+Date.now()+n,nom,prenom:pre,eq,asp:'',debut:deb,fin:fin||deb,pt:parseRepos(c[5],h),repos:c[5]||'',dph:false,sortie:false,cpSage:0,recup0:0});n++}
+  save();U.flash=n?n+' salarié'+(n>1?'s':'')+' importé'+(n>1?'s':'')+'. Vérifie leur planning type dans leur fiche.':"Aucune ligne lisible : vérifie l'ordre des colonnes.";render();
+}
+let XL=null;
+const loadXL=()=>XL||(XL=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';sc.onload=()=>ok(window.ExcelJS);sc.onerror=ko;document.head.appendChild(sc)}));
+async function exportXlsx(btn){const msg=$('#xmsg');const ks=MONTH;
+  const es=S.emp.filter(e=>(!U.fe||e.eq===U.fe)&&(!U.abs||(()=>{const p=paie(e,ks);return PAIE.some(([l,c])=>c!=='PP'&&p.rows[c].j)||p.com.length})()));
+  btn.disabled=true;msg.textContent='Préparation du fichier...';
+  try{const dl=await window.claude?.use?.('downloads');if(!dl){msg.textContent="Le téléchargement n'est possible qu'en ouvrant la page dans claude.ai.";return}
+    const X=await loadXL(),wb=new X.Workbook(),ws=wb.addWorksheet('Paie '+mlab(U.mois),{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+    ws.columns=[22,11,11,22,26,9,9,48].map(w=>({width:w}));
+    const blue={type:'pattern',pattern:'solid',fgColor:{argb:'FF2E75D6'}},thin={style:'thin'},thick={style:'medium'},F={name:'Times New Roman',size:10};
+    ws.mergeCells('A1:E1');Object.assign(ws.getCell('A1'),{value:'TABLEAU DE PREPARATION DES ELEMENTS VARIABLES DE PAIE',fill:blue,font:{...F,size:11,color:{argb:'FFFFFFFF'}},alignment:{horizontal:'center',vertical:'middle'}});
+    ws.mergeCells('A2:C2');ws.mergeCells('D2:E2');Object.assign(ws.getCell('A2'),{value:'Mois :',fill:blue,font:{...F,color:{argb:'FFFFFFFF'}},alignment:{horizontal:'center'}});Object.assign(ws.getCell('D2'),{value:Mlab(U.mois),fill:blue,font:{...F,bold:true,color:{argb:'FFFFFFFF'}},alignment:{horizontal:'center'}});
+    ws.getRow(6).height=42;['A6','B6','C6','D6','H6'].forEach(c=>ws.getCell(c).font=F);
+    ws.getCell('A6').value='Nom/prénom';ws.getCell('B6').value='Entrée le :';ws.getCell('C6').value='Horaires du contrat';ws.mergeCells('D6:G6');ws.getCell('D6').value='Absences\n(date/en jour/en heure)';ws.getCell('H6').value='Commentaires';
+    ['A6','B6','C6','D6','H6'].forEach(c=>{const x=ws.getCell(c);x.alignment={horizontal:'center',vertical:'middle',wrapText:true};x.border={top:thick,left:thin,right:thin,bottom:thick}});
+    let r=7;for(const e of es){const p=paie(e,ks);
+      ws.mergeCells(r,1,r+9,1);ws.mergeCells(r,2,r+9,2);ws.mergeCells(r,3,r+9,3);ws.mergeCells(r,8,r+9,8);
+      Object.assign(ws.getCell(r,1),{value:e.nom+' '+e.prenom,font:F,alignment:{horizontal:'center',vertical:'middle',wrapText:true}});
+      Object.assign(ws.getCell(r,2),{value:fds(e.debut).replace(/\/20(\d\d)$/,'/$1'),font:F,alignment:{horizontal:'center',vertical:'middle'}});
+      Object.assign(ws.getCell(r,3),{value:p.h,numFmt:'0.00',font:F,alignment:{horizontal:'center',vertical:'middle'}});
+      Object.assign(ws.getCell(r,8),{value:p.com.join('\n'),font:F,alignment:{vertical:'top',wrapText:true}});
+      PAIE.forEach(([l,c],i)=>{const o=p.rows[c],row=r+i;ws.getCell(row,4).value=l;ws.getCell(row,5).value=o.d||null;ws.getCell(row,6).value=o.j||null;ws.getCell(row,7).value=o.h||null;
+        for(let col=1;col<=8;col++){const x=ws.getCell(row,col);x.font=F;x.border={left:col===1?thick:thin,right:col===8?thick:thin,top:i===0?thick:thin,bottom:i===9?thick:thin}}});
+      r+=10}
+    const buf=await wb.xlsx.writeBuffer();msg.textContent='';
+    await dl.save({filename:'Preparation PAIE '+mlab(U.mois)+'.xlsx',data:buf});msg.textContent='Fichier enregistré.'}
+  catch(err){msg.textContent=err?.code==='declined'?'Téléchargement annulé.':'Le fichier n\'a pas pu être créé ('+(err?.code||err?.message||'erreur')+').'}
+  finally{btn.disabled=false}}
+function swapRest(){const e=EN(draft.id),w=parse($('#sw-w').value),o=Number($('#sw-o').value),n=Number($('#sw-n').value),err=$('#sw-err');
+  if(o===n){err.textContent='Choisis deux jours différents.';return}const ko=key(add(w,o)),kn=key(add(w,n));
+  if(FERIES.includes(ko)||FERIES.includes(kn)){err.textContent='Un des deux jours est férié.';return}
+  const hn=ph(e,kn);if(!hn){err.textContent='Il ne devait pas travailler le '+DAYS5[n].toLowerCase()+' : rien à échanger.';return}
+  S.prev[e.id]??={};const val=hn===3.5?'3,5':hn===(e.pt[o]||7)?'X':hn;S.prev[e.id][ko]=val;S.prev[e.id][kn]='NT';
+  for(const k of [ko,kn])if(defPrev(e,k)===S.prev[e.id][k])delete S.prev[e.id][k];
+  save();close();U.flash=e.prenom+' travaille le '+fd(ko)+' ('+nf(hn)+' h) et se repose le '+fd(kn)+' : planning de la semaine mis à jour';U.rt='prev';U.fe=e.eq;render()}
+const A={
+  login:async t=>{const e=$('#lg-e').value.trim(),p=$('#lg-p').value,err=$('#lg-err');if(!e||!p){err.textContent='Indique ton email et ton mot de passe.';return}t.disabled=true;err.textContent='';const{data,error}=await sb.auth.signInWithPassword({email:e,password:p});t.disabled=false;if(error){err.textContent='Email ou mot de passe incorrect.';return}apresConnexion(data.user)},
+  newpw:async t=>{const a=$('#np-1').value,b=$('#np-2').value,err=$('#np-err');if(a.length<8){err.textContent='8 caractères au moins.';return}if(a!==b){err.textContent='Les deux mots de passe sont différents.';return}t.disabled=true;const{data,error}=await sb.auth.updateUser({password:a,data:{mdp_provisoire:false}});t.disabled=false;if(error){err.textContent=error.message;return}apresConnexion(data.user)},
+  logout:async()=>{await sb.auth.signOut();try{localStorage.removeItem('rh-cache')}catch(e){}location.reload()},
+  mois:t=>{U.mois=t.dataset.v;render()},
+  rcs:t=>{U.rcs=t.dataset.v;const k=$('#rc-k')?.value,h=$('#rc-h')?.value,m=$('#rc-m')?.value;render();if(k)$('#rc-k').value=k;if(h)$('#rc-h').value=h;if(m)$('#rc-m').value=m},
+  rcsave:()=>{const e=EN(U.rce),h=Number(String($('#rc-h').value).replace(',','.')),k=$('#rc-k').value,m=$('#rc-m').value.trim(),err=$('#rc-err');
+    if(!e){err.textContent='Choisis un salarié.';return}if(!U.rcs){err.textContent='Choisis « En plus » ou « En moins ».';return}if(!(h>0)){err.textContent="Indique le nombre d'heures.";return}if(!k){err.textContent='Indique la date.';return}if(!m){err.textContent='Indique le motif.';return}
+    S.rmv.push({id:'R'+Date.now(),e:e.id,k,h:U.rcs==='m'?-h:h,motif:m,at:stamp(),etat:'attente'});save();U.flash=`Demande de récup (${sg(U.rcs==='m'?-h:h)} h pour ${e.prenom}) envoyée à la directrice. Le solde changera quand elle aura accepté.`;U.rcs='';render()},
+  okday:t=>{const id=t.dataset.v,r=S.rec[U.day][id];if(!r.c&&r.h==null){$('#ok-'+id).textContent='Indique d\'abord les heures faites.';$('#h-'+id)?.focus();return}r.ok=true;save();render()},
+  unok:t=>{S.rec[U.day][t.dataset.v].ok=false;save();render()},
+  wk:t=>{U.day=t.dataset.v;render();const i=$('#h-'+t.dataset.e)||$('#c-'+t.dataset.e);if(i){i.closest('li')?.scrollIntoView({behavior:'smooth',block:'center'});i.focus({preventScroll:true})}},
+  swaprest:()=>swapRest(),
+  toaj:t=>{const r=S.rec[U.day][t.dataset.v];r.c='AJ';r.com=(r.com?r.com+' · ':'')+'Corrigé : ANJ devenue absence justifiée';save();render()},
+  toam:t=>{const e=EN(t.dataset.v);modal(`<h2>Arrêt maladie de ${nm(e)}</h2><p class="mut" style="margin-top:0">L'absence non justifiée du ${fd(U.day)} devient un arrêt maladie (0 heure).</p><label class="f">Arrêt jusqu'au (inclus)<input type="date" id="am-au" value="${U.day}" min="${U.day}"></label><p class="mut" style="font-size:14px">Si l'arrêt dure plusieurs jours, les jours suivants sont posés en AM dans le planning : tu n'auras rien à saisir. Le secrétariat le voit tout de suite.</p><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="doam" data-v="${e.id}">Valider l'arrêt maladie</button></div>`)},
+  doam:t=>{const e=EN(t.dataset.v),au=$('#am-au').value||U.day,r=S.rec[U.day][e.id];r.c='AM';r.h=0;r.pp=false;r.com=(r.com?r.com+' · ':'')+'Corrigé : ANJ devenue arrêt maladie'+(au>U.day?' jusqu\'au '+fd(au):'');let n=1;
+    for(let d=add(parse(U.day),1);key(d)<=au;d=add(d,1)){const k=key(d);if(!(d.getDay()%6)||FERIES.includes(k)||defPrev(e,k)==='NT')continue;(S.prev[e.id]??={})[k]='AM';if(S.rec[k]?.[e.id])delete S.rec[k][e.id];n++}
+    save();close();U.flash='Arrêt maladie enregistré pour '+e.prenom+(n>1?' : '+n+' jours d\'arrêt, hors jours de repos.':'.');render()},
+  role:t=>{if(ROLES.includes(t.dataset.v))U.role=t.dataset.v;render()},tab:t=>{U.tab=t.dataset.v;render()},rt:t=>{U.rt=t.dataset.v;render()},day:t=>{U.day=t.dataset.v;render()},
+  det:t=>{U.det=U.det===t.dataset.v?'':t.dataset.v;render();if(U.det)$('#det')?.scrollIntoView({behavior:'smooth'})},
+  xlsx:t=>exportXlsx(t),hebdo:t=>hebdoXlsx(t),
+  allp:()=>{const wk=wdays(monday(parse(U.day)))[0];S.rec[U.day]??={};for(const e of team(U.eq,U.day)){const p=ph(e,U.day);if(!p||S.val[wk]?.[e.id]||S.rec[U.day][e.id])continue;S.rec[U.day][e.id]={h:p,c:'',pp:false,com:''}}save();render()},
+  late:t=>{const id=t.dataset.v,e=EN(id),r=S.rec[U.day][id];r.c='';r.h=Math.max(0,ph(e,U.day)-.5);r.com=(r.com?r.com+' · ':'')+'Corrigé : pas absent, en retard';save();render();const i=$('#h-'+id);if(i){i.classList.add('hl');i.focus();i.select?.()}},
+  cyc:t=>{const e=EN(t.dataset.e),k=t.dataset.v,cur=shown(e,k).v,has=!!recOf(e,k);
+    modal(`<h2>${nm(e)}</h2><p class="mut" style="margin-top:0">${fd(k)} · planning type : ${esc(pv(defPrev(e,k)))} · actuellement : <b>${esc(pv(cur))}</b></p>
+    <div class="row">${[...PLIST,'AJ','CSS','AT'].map(v=>`<button class="b ${v===cur?'r':'g'}" data-a="setp" data-e="${e.id}" data-k="${k}" data-v="${v}" title="${typeof v==='number'?v+' heures':esc(CN[v]?.[1]||{X:'Jour travaillé',NT:'Non travaillé','3,5':'Demi-journée'}[v])}">${esc(pv(v))}</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px;align-items:end"><label class="f">Autre nombre d'heures<input type="number" id="pl-h" min="0" max="12" step="0.25" value="${typeof cur==='number'?cur:''}" style="width:7em"></label><button class="b g" data-a="setp" data-e="${e.id}" data-k="${k}" data-v="h">Mettre ces heures</button></div>
+    <label class="f" style="margin-top:12px">Appliquer aussi jusqu'au (facultatif, pour une période de congés ou d'arrêt)<input type="date" id="pl-au" min="${k}" ></label>
+    ${has?`<p class="note" style="font-size:14px">Saisi par l'encadrant : <b>${esc(pv(shown(e,k).v))}</b>${recOf(e,k).com?' · '+esc(recOf(e,k).com):''}. Ton choix remplace sa saisie pour ce jour.</p>`:''}
+    <div class="row" style="justify-content:space-between;margin-top:14px"><button class="b g" data-a="setp" data-e="${e.id}" data-k="${k}" data-v="type">Revenir au planning type</button><button class="b g" data-a="close">Fermer</button></div>`)},
+  setp:t=>{const e=EN(t.dataset.e),k0=t.dataset.k;let v=t.dataset.v;if(v==='4'||v==='5')v=Number(v);if(v==='h'){const h=Number($('#pl-h').value);if(!(h>=0)||$('#pl-h').value==='')return;v=h}
+    const au=$('#pl-au')?.value||k0;let n=0;
+    for(let d=parse(k0);key(d)<=au&&key(d)<=$('#pl-au').value;d=add(d,1)){const k=key(d);if(!(d.getDay()%6)||FERIES.includes(k))continue;if(au!==k0&&PCODES.includes(v)&&defPrev(e,k)==='NT')continue;
+      S.prev[e.id]??={};const r=S.rec[k]?.[e.id];
+      if(r&&v!=='type'){if(v==='NT'){delete S.rec[k][e.id];S.prev[e.id][k]='NT';if(defPrev(e,k)==='NT')delete S.prev[e.id][k]}
+        else{const was=pv(shown(e,k).v);if(CN[v]){r.c=v;r.h=0;r.pp=false}else{r.c='';r.h=typeof v==='number'?v:v==='3,5'?3.5:(e.pt[d.getDay()-1]||7)}r.byPaie=1;r.com=(r.com?r.com+' · ':'')+'Modifié par la paie : '+was+' → '+pv(v)}}
+      else if(v==='type'||v===defPrev(e,k))delete S.prev[e.id][k];else S.prev[e.id][k]=v;n++}
+    save();close();U.flash=n>1?n+' jours modifiés pour '+e.prenom+'.':'';render()},
+  ntwork:t=>{const e=EN(t.dataset.v);S.rec[U.day]??={};S.rec[U.day][e.id]={h:Math.max(...e.pt)||7,c:'',pp:false,com:'Jour non prévu, travaillé'};save();render();const i=$('#h-'+e.id);if(i){i.classList.add('hl');i.focus()}},
+  resetprev:()=>{for(const e of S.emp.filter(e=>!U.fe||e.eq===U.fe))for(const k of MONTH)if(S.prev[e.id])delete S.prev[e.id][k];save();render()},
+  sign:t=>{const e=EN(t.dataset.v),wk=wdays(monday(parse(U.day))),s=tot(e,wk);padModal(`<h2>Feuille de présence de ${nm(e)}</h2><p class="mut">Semaine du ${fd(wk[0])} : ${s.j} jours, ${nf(s.f)} h faites pour ${nf(s.p)} h prévues (${sg(s.d)} h), ${s.pp} P.P${Object.entries(s.c).filter(([c,n])=>n).map(([c,n])=>', '+n+' j '+c).join('')}.</p><p><b>${esc(e.prenom)}, signe avec ton doigt : bon pour accord.</b></p>`,'dosign',e.id)},
+  clr:()=>{if(!pad2)return;pad2.x.clearRect(0,0,pad2.c.width,pad2.c.height);pad2.ink=false;$('#sgo').disabled=true},
+  dosign:t=>{if(!pad2?.ink)return;const wk=wdays(monday(parse(U.day)))[0];S.val[wk]??={};S.val[wk][t.dataset.v]={etat:'signe',at:stamp(),sig:pad2.c.toDataURL('image/png')};save();close();render()},
+  nosig:t=>{const e=EN(t.dataset.v);modal(`<h2>Valider sans ${nm(e)}</h2><p class="mut">Le salarié est absent en fin de semaine ou ne peut pas signer. Tu valides seul et tu indiques pourquoi.</p><label class="f">Motif (obligatoire)<input id="ns-m" placeholder="Ex. : absent vendredi, ou main blessée"></label><div class="err" id="ns-e"></div><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="dons" data-v="${e.id}">Valider</button></div>`)},
+  dons:t=>{const m=$('#ns-m').value.trim();if(!m){$('#ns-e').textContent='Indique le motif.';return}const wk=wdays(monday(parse(U.day)))[0];S.val[wk]??={};S.val[wk][t.dataset.v]={etat:'eti',at:stamp(),motif:m,sig:''};save();close();render()},
+  close:()=>close(),
+  cgsign:()=>{const e=EN(U.cge),err=$('#cg-err');if(!e){err.textContent='Choisis un salarié.';return}if(!U.cgdu||!U.cgau||U.cgdu>U.cgau){err.textContent='Vérifie les dates.';return}const n=nbJ(U.cgdu,U.cgau);if(!n){err.textContent='Aucun jour décompté.';return}
+    padModal(`<h2>Demande de congés de ${nm(e)}</h2><p>Du <b>${fd(U.cgdu)}</b> au <b>${fd(U.cgau)}</b>, soit <b>${n} jour${n>1?'s':''}</b>.</p><p><b>${esc(e.prenom)}, signe pour confirmer ta demande.</b></p>`,'docg',e.id)},
+  docg:t=>{if(!pad2?.ink)return;S.req.push({id:'r'+Date.now(),e:t.dataset.v,du:U.cgdu,au:U.cgau,etat:'attente',at:stamp(),sig:pad2.c.toDataURL('image/png')});save();close();U.flash='Demande signée. Un email part à la directrice (simulé), elle accepte ou refuse.';render()},
+  racc:t=>{const m=S.rmv.find(x=>x.id===t.dataset.v);m.etat='accepte';m.dirAt=stamp();save();U.flash='Récup acceptée : nouveau solde de '+EN(m.e).prenom+' : '+sg(recSolde(EN(m.e)))+' h.';render()},
+  rref:t=>{const m=S.rmv.find(x=>x.id===t.dataset.v);m.etat='refuse';m.dirAt=stamp();save();render()},
+  acc:t=>{const q=S.req.find(x=>x.id===t.dataset.v);q.etat='accepte';q.dirAt=stamp();save();U.flash='Congés acceptés : le solde de '+EN(q.e).prenom+' baisse de '+nbJ(q.du,q.au)+' jours.';render()},
+  ref:t=>{const q=S.req.find(x=>x.id===t.dataset.v);q.etat='refuse';q.dirAt=stamp();save();render()},
+  edit:t=>{const e=EN(t.dataset.v);draft=e?JSON.parse(JSON.stringify(e)):{id:'',nom:'',prenom:'',eq:TEAMS[0][0],asp:'',debut:TK,fin:TK,pt:[7,7,7,7,0],repos:'Vendredi',dph:false,sortie:false,cpSage:0,recup0:0};empForm()},
+  savee:()=>{const v=i=>$(i).value;const d=draft;Object.assign(d,{nom:v('#m-nom').trim().toUpperCase(),prenom:v('#m-pre').trim(),eq:v('#m-eq'),asp:v('#m-asp'),debut:v('#m-deb'),fin:v('#m-fin'),pt:[0,1,2,3,4].map(i=>Number(v('#m-pt-'+i))||0),repos:v('#m-rep'),dph:$('#m-dph').checked,sortie:$('#m-sor').checked,cpSage:Number(v('#m-cp'))||0,recup0:Number(v('#m-rc'))||0});
+    if(!d.nom||!d.debut){$('#m-err').textContent='Le nom et la date de début sont nécessaires.';return}if(d.id){S.emp[S.emp.findIndex(e=>e.id===d.id)]=d}else{d.id='N'+Date.now();S.emp.push(d)}save();close();render()},
+  copy:()=>{navigator.clipboard.writeText(U._tsv).then(()=>{$('#cpmsg').textContent='Copié. Colle dans Excel avec Ctrl+V.'},()=>{$('#cpmsg').textContent='La copie est bloquée ici.'})},
+  reset:()=>{try{localStorage.removeItem(LS)}catch(e){}S=seed();render()}
+};
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-a]');if(t&&A[t.dataset.a])A[t.dataset.a](t);else if(ev.target.id==='modal')close()});
+document.addEventListener('change',ev=>{const t=ev.target;if(t.id==='imp'){const f=t.files[0];if(f){const fr=new FileReader();fr.onload=()=>importCSV(String(fr.result));fr.readAsText(f)}t.value='';return}
+  if(t.dataset.f&&t.closest('#app'))setRec(t);else if(t.dataset.u){U[t.dataset.u]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.u==='eq')U.day=TK;render()}else if(t.dataset.p){if(t.dataset.k)S.prm.vday[t.dataset.k]=Number(t.value);else S.prm[t.dataset.p]=t.value;save();render()}});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')close()});
+demarrer();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body></html>
