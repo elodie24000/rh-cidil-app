@@ -29,8 +29,8 @@ button{cursor:pointer}
 .b:disabled{opacity:.4;cursor:default}
 select,input,textarea{font-size:16px;background:var(--pn);color:var(--ink);border:1.5px solid var(--ln);border-radius:9px;padding:9px 10px;min-height:44px;max-width:100%}
 :focus-visible{outline:3px solid var(--br);outline-offset:2px}
-.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--ln);margin-bottom:18px}
-.tabs button{background:none;border:0;padding:12px 14px;min-height:44px;color:var(--mut);font-weight:500;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs{display:flex;flex-wrap:wrap;gap:0 4px;border-bottom:2px solid var(--ln);margin-bottom:18px}
+.tabs button{flex:none;background:none;border:0;padding:12px 14px;min-height:44px;color:var(--mut);font-weight:500;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-2px}
 .tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--br)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .bar{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;justify-content:space-between;margin-bottom:16px}
@@ -103,13 +103,14 @@ table.grid tr.o td{background:var(--org)}
 .jt button small{display:block;font-size:13px}
 .jt button[aria-pressed=true]{background:var(--br);border-color:var(--br);color:#fff}.jt button[aria-pressed=true] small{color:#fff}
 .jt button:disabled{opacity:.45;cursor:default}
+@media(max-width:520px){.logo img{height:40px}.jt button{min-width:0;font-size:13px;padding:6px 2px;margin-right:2px}.jt button small{font-size:11px}.tabs button{padding:10px 10px}}
 table.wk td{padding:0}table.wk td button,table.wk th button{background:none;border:0;width:100%;min-height:40px;padding:4px 6px;color:inherit;font:inherit;cursor:pointer}
 table.wk th button:disabled{cursor:default;opacity:.6}
 table.wk td.sel,table.wk th.sel{background:var(--brs)}
 table.wk td.todo button,.warn{color:var(--wr);font-weight:700}
 table.wk td.ok button{color:var(--ok)}table.wk td.p button{color:var(--ok);font-weight:600}table.wk td.m button{color:var(--wr);font-weight:600}
 table.wk td.fu{color:var(--mut)}table.wk td.fu button{color:var(--mut)}
-.brand{display:flex;align-items:center;gap:14px}.logo{background:#fff;border-radius:16px;padding:6px 10px;display:flex;align-items:center}.logo img{height:52px;width:auto;display:block}
+.brand{display:flex;align-items:center;gap:14px}.logo{flex:none;background:#fff;border-radius:16px;padding:6px 10px;display:flex;align-items:center}.logo img{height:52px;width:auto;display:block}
 .login{max-width:420px;margin:30px auto;display:grid;gap:12px}.lnk{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0}.sync{font-size:14px}.sync.err{color:#ffd2c8;font-weight:700}body.auth #roles{display:none}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#6c7fa6"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
