@@ -146,6 +146,7 @@ const wdays=m=>[0,1,2,3,4].map(i=>key(add(m,i)));
 const monthDays=ym=>{const[a,b]=ym.split('-').map(Number);const n=new Date(a,b,0).getDate();return Array.from({length:n},(_,i)=>key(new Date(a,b-1,i+1)))};
 const ML=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const mlab=ym=>{const[a,b]=ym.split('-').map(Number);return ML[b-1]+' '+a},Mlab=ym=>{const s=mlab(ym);return s[0].toUpperCase()+s.slice(1)};
+const ymAdd=(ym,n)=>{const[a,b]=ym.split('-').map(Number);return key(new Date(a,b-1+n,1)).slice(0,7)};
 let MONTH=monthDays(TK.slice(0,7));
 const START='2027-01-01';
 const RK=()=>{const o=[];for(let d=parse(START);key(d)<=TK;d=add(d,1))o.push(key(d));return o};
@@ -156,7 +157,8 @@ const CN=Object.fromEntries(CODES.map(c=>[c[0],c]));
 const PAIE=[['Congés payés','CP'],['Congés sans solde','CSS'],['Congés spéciaux','CP.S'],['Absence injustifiée','ANJ'],['Maladie','AM'],['Accident du travail','AT'],['Immersion','IM'],['Récupération','Réc'],['Primes Paniers','PP'],['Suspension de contrat','SUSP.']];
 const TOTC=['ANJ','Réc','CP','AM','P.P','SUSP.','IM','CP.S'];
 const chip=c=>c?`<span class="chip" style="background:${CN[c][2]}">${esc(c)}</span>`:'';
-let S={emp:[],rec:{},val:{},req:[],rmv:[],prev:{},prm:{notif:'soir',vday:{}}};
+const normS=()=>{S.rmv??=[];S.am??=[];S.alr??=[];S.prm??={};S.prm.vday??={};S.prm.panier??=[{du:'2000-01-01',m:7.5}];S.prm.paie??={};S.prm.ppm??={}};
+let S={emp:[],rec:{},val:{},req:[],rmv:[],prev:{},am:[],alr:[],prm:{notif:'soir',vday:{}}};normS();
 // ---- Données partagées (Supabase) ----
 const SB_URL='https://ulvrwtwxzhlrplvbcsrd.supabase.co',SB_KEY='sb_publishable_dxH_p3Wo4Suin-QejMzRVg_NQ_MjwfQ';
 let sb=null,PROFIL=null,PROFILS=[],SNAP=null,syncing=false,syncErr='';
@@ -167,10 +169,12 @@ const TBL={
   rh_demandes:{flat:()=>Object.fromEntries(S.req.map(q=>[q.id,q])),row:(k,v)=>({id:k,data:v}),pk:['id'],key:r=>r.id,val:r=>r.data},
   rh_recup:{flat:()=>Object.fromEntries(S.rmv.map(m=>[m.id,m])),row:(k,v)=>({id:k,data:v}),pk:['id'],key:r=>r.id,val:r=>r.data},
   rh_planning:{flat:()=>{const o={};for(const s in S.prev)for(const j in S.prev[s])o[s+'|'+j]=S.prev[s][j];return o},row:(k,v)=>{const[s,j]=k.split('|');return{salarie:s,jour:j,valeur:v}},pk:['salarie','jour'],key:r=>r.salarie+'|'+r.jour,val:r=>r.valeur},
+  rh_arrets:{flat:()=>Object.fromEntries(S.am.map(a=>[a.id,a])),row:(k,v)=>({id:k,data:v}),pk:['id'],key:r=>r.id,val:r=>r.data},
+  rh_alertes:{flat:()=>Object.fromEntries(S.alr.map(a=>[a.id,a])),row:(k,v)=>({id:k,data:v}),pk:['id'],key:r=>r.id,val:r=>r.data},
   rh_parametres:{flat:()=>({prm:S.prm}),row:(k,v)=>({cle:k,data:v}),pk:['cle'],key:r=>r.cle,val:r=>r.data}};
 const flatAll=()=>Object.fromEntries(Object.entries(TBL).map(([t,c])=>[t,Object.fromEntries(Object.entries(c.flat()).map(([k,v])=>[k,JSON.stringify(v)]))]));
 function fromRows(rows){
-  S={emp:[],rec:{},val:{},req:[],rmv:[],prev:{},prm:{notif:'soir',vday:{}}};
+  S={emp:[],rec:{},val:{},req:[],rmv:[],prev:{},am:[],alr:[],prm:{notif:'soir',vday:{}}};
   for(const r of rows.rh_salaries)S.emp.push(r.data);S.emp.sort((a,b)=>(a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr'));
   for(const r of rows.rh_saisies)(S.rec[r.jour]??={})[r.salarie]=r.data;
   for(const r of rows.rh_semaines)(S.val[r.lundi]??={})[r.salarie]=r.data;
@@ -178,7 +182,9 @@ function fromRows(rows){
   for(const r of rows.rh_recup)S.rmv.push(r.data);
   for(const r of rows.rh_planning)(S.prev[r.salarie]??={})[r.jour]=r.valeur;
   for(const r of rows.rh_parametres)if(r.cle==='prm')S.prm=r.data;
-  S.prm.vday??={};
+  for(const r of rows.rh_arrets)S.am.push(r.data);
+  for(const r of rows.rh_alertes)S.alr.push(r.data);
+  normS();
 }
 async function charger(){
   const rows={};
@@ -197,12 +203,13 @@ async function pousser(){
       for(const k of del){let q=sb.from(t).delete();const r=c.row(k,null);for(const p of c.pk)q=q.eq(p,r[p]);const{error}=await q;if(error)throw error}
       for(const k in a)b[k]=a[k];for(const k of del)delete b[k]}
     syncErr='';
-  }catch(e){syncErr=e?.message||'erreur'}
+  }catch(e){syncErr=e?.message||'erreur';if(/^RH:/.test(syncErr)){syncErr=syncErr.slice(3).trim()+' (modification annulée)';syncing=false;try{await charger();render()}catch(_){}}}
   finally{syncing=false;try{localStorage.setItem('rh-cache',JSON.stringify({S,SNAP}))}catch(e){}etat()}
   if(!syncErr&&pending())pousser();
 }
 const save=()=>{try{localStorage.setItem('rh-cache',JSON.stringify({S,SNAP}))}catch(e){}etat();pousser()};
-function etat(){const b=$('#sync');if(!b)return;const p=pending();b.textContent=syncErr?'⚠ Pas enregistré en ligne ('+syncErr+'). Nouvel essai bientôt.':p||syncing?'Enregistrement…':'✓ Enregistré';b.className='sync'+(syncErr?' err':'')}
+function etat(){const b=$('#sync');if(!b)return;const p=pending();b.textContent=syncErr?'⚠ Pas enregistré en ligne ('+syncErr+'). Nouvel essai bientôt.':p||syncing?'Enregistrement…':'✓ Enregistré';b.className='sync'+(syncErr?' err':'');
+  let w=$('#sync-ban');if(syncErr&&syncErr!=='hors ligne'){if(!w){w=document.createElement('div');w.id='sync-ban';w.className='note';w.style.cssText='border-color:var(--wr);background:var(--wrs)';$('#app')?.before(w)}w.textContent="⚠ La dernière modification n'a pas été enregistrée : "+syncErr+". L'appli réessaie toute seule ; si ce message reste, recharge la page et vérifie la connexion."}else if(w)w.remove()}
 async function rafraichir(){
   if(!sb||!PROFIL||syncing||pending()||document.querySelector('#modal.on'))return;
   const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.closest('#app'))return;
@@ -235,7 +242,7 @@ async function apresConnexion(user){
   if(user.user_metadata?.mdp_provisoire){ecranMdp();return}
   for(const t of ETIS)t[1]=PROFILS.filter(p=>p.role==='eti'&&p.equipe===t[0]).map(p=>p.nom).join(' et ');
   for(const t of TEAMS){const g=ETIS.find(x=>x[2].includes(t[0]));t[1]=g?g[1]:''}
-  try{await charger()}catch(e){const c=JSON.parse(localStorage.getItem('rh-cache')||'null');if(c){S=c.S;SNAP=c.SNAP;syncErr='hors ligne'}else{ecranConnexion('Erreur de chargement : '+(e.message||e));return}}
+  try{await charger()}catch(e){const c=JSON.parse(localStorage.getItem('rh-cache')||'null');if(c){S=c.S;normS();SNAP=c.SNAP;for(const t in TBL)SNAP[t]??={};syncErr='hors ligne'}else{ecranConnexion('Erreur de chargement : '+(e.message||e));return}}
   ROLES=PROFIL.role==='eti'?['eti']:['eti','dir','rh'];
   U.role=PROFIL.role==='eti'?'eti':PROFIL.role==='dir'?'dir':'rh';
   if(PROFIL.role==='eti'&&PROFIL.equipe)U.eq=PROFIL.equipe;
@@ -251,7 +258,8 @@ async function demarrer(){
   if(data.session)apresConnexion(data.session.user);else ecranConnexion();
 }
 
-const U={rcs:'',rce:'',abs:false,role:'eti',eq:'Bâtiment',tab:'pres',day:TK,rt:'prev',fe:'',det:'',cge:'',cgdu:key(add(TODAY,14)),cgau:key(add(TODAY,19)),mois:TK.slice(0,7),flash:''};
+normS();
+const U={rcs:'',rce:'',abs:false,role:'eti',eq:'Bâtiment',tab:'pres',day:TK,rt:'prev',fe:'',det:'',cge:'',cgdu:key(add(TODAY,14)),cgau:key(add(TODAY,19)),mois:TK.slice(0,7),flash:'',aq:'',amo:'',ast:'',apr:'',lt:'',le:'',ls:'a_traiter',sq:'',sse:'',sct:'',sasp:'',sst:'',sd1:'',sd2:'',sf1:'',sf2:'',ppo:null};
 const EN=id=>S.emp.find(e=>e.id===id);
 const nm=e=>esc(e.nom+' '+e.prenom);
 const active=(e,k)=>e.debut<=k&&!e.sortie;
@@ -261,12 +269,42 @@ const team=(q,k)=>S.emp.filter(e=>EQS(q).includes(e.eq)&&active(e,k));
 
 // planning
 const defPrev=(e,k)=>{const d=parse(k),w=d.getDay();if(w===0||w===6)return '';if(FERIES.includes(k))return 'F';const h=e.pt[w-1];return h?(h===3.5?'3,5':'X'):'NT'};
-const prev=(e,k)=>S.prev[e.id]?.[k]??defPrev(e,k);
+const base=(e,k)=>S.prev[e.id]?.[k]??defPrev(e,k);
+// arrêts maladie saisis par la paie : priorité sur le planning et sur la saisie de l'encadrant (jours prévus travaillés)
+const amOf=(e,k)=>S.am.find(a=>a.e===e.id&&a.du<=k&&k<=a.au);
+const amOn=(e,k)=>{const a=amOf(e,k);if(!a)return null;const b=base(e,k);return b===''||b==='F'||b==='NT'?null:a};
+const prev=(e,k)=>{const a=amOn(e,k);return a?(a.t||'AM'):base(e,k)};
 const PLIST=['X','NT','3,5',4,5,'CP','CP.S','Réc','ANJ','AM','IM','SUSP.'],PCODES=['CP','CP.S','Réc','ANJ','AM','IM','SUSP.','AJ','CSS','AT'];
 const shown=(e,k)=>{const r=recOf(e,k),p=prev(e,k);if(!r)return{v:p,rl:0};return{v:r.c?r.c:((r.h??ph(e,k))===ph(e,k)?(PCODES.includes(p)?'X':p):r.h),rl:1}};
 const ph=(e,k)=>{const p=prev(e,k),w=parse(k).getDay();return typeof p==='number'?p:(p==='X'||PCODES.includes(p))?(e.pt[w-1]||7):p==='3,5'?3.5:0};
 const pv=p=>typeof p==='number'?nf(p):p;
-const recOf=(e,k)=>S.rec[k]?.[e.id];
+const recOf=(e,k)=>amOn(e,k)?undefined:S.rec[k]?.[e.id];
+const ME=()=>typeof PROFIL!=='undefined'&&PROFIL?PROFIL.nom:U.role==='eti'?'Encadrant '+U.eq:U.role==='dir'?'Direction':'Planning et paie';
+const isPaie=()=>typeof PROFIL!=='undefined'&&PROFIL?PROFIL.role==='paie':U.role==='rh';
+const fdt=iso=>{if(!iso)return '';const d=new Date(iso);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+' à '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const eur=x=>(Math.round((x||0)*100)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const rangeK=(du,au)=>{const o=[];for(let d=parse(du);key(d)<=au;d=add(d,1))o.push(key(d));return o};
+// statut d'une journée, pour les alertes de paie : '' (rien), 'Présent' ou un code
+const stat=(e,k)=>{const x=calc(e,k);return x?(x.c||'Présent'):''};
+const isAbs=s=>!!s&&s!=='Présent';
+function noteChange(e,k,o,n){if(o===n||(!isAbs(o)&&!isAbs(n)))return;const ym=k.slice(0,7),pm=S.prm.paie[ym];if(!pm?.debut)return;
+  const at=new Date().toISOString(),by=ME();
+  const ex=S.alr.find(a=>a.kind==='abs'&&a.e===e.id&&a.k===k&&(a.etat==='a_traiter'||(a.etat==='report'&&!S.prm.paie[a.reg]?.debut)));
+  if(ex){(ex.hist??=[]).push({at,by,d:'Nouvelle modification : '+(ex.nouveau||'rien')+' → '+(n||'rien')});ex.nouveau=n;ex.at=at;ex.by=by;if(ex.ancien===n)S.alr.splice(S.alr.indexOf(ex),1);return}
+  const a={id:uid('A'),kind:'abs',e:e.id,k,ancien:o,nouveau:n,at,by,etat:'a_traiter',hist:[]};
+  if(pm.fin){a.etat='report';a.reg=ymAdd(ym,1);a.hist.push({at,by:'Automatique',d:'Paie de '+mlab(ym)+' déjà terminée : à régulariser sur la paie de '+mlab(a.reg)})}
+  S.alr.push(a)}
+const track=(e,ks,fn)=>{const b=ks.map(k=>stat(e,k));fn();ks.forEach((k,i)=>noteChange(e,k,b[i],stat(e,k)))};
+// primes paniers : montant applicable à une date, et primes payées sur la paie d'un mois (acquises le mois d'avant)
+const rateAt=k=>{let m=7.5;for(const r of S.prm.panier.slice().sort((a,b)=>a.du.localeCompare(b.du)))if(r.du<=k)m=r.m;return m};
+function ppPaid(e,ym){const man=S.prm.ppm[ym]?.[e.id],pm=ymAdd(ym,-1);
+  if(man)return{n:man.n,u:man.u,t:man.t,man:1,from:pm};
+  let n=0,t=0;const us=new Set();for(const k of monthDays(pm)){const x=calc(e,k);if(x?.pp){n++;const u=rateAt(k);t+=u;us.add(u)}}
+  return{n,u:us.size===1?[...us][0]:n?null:rateAt(monthDays(pm).at(-1)),t,from:pm}}
+const regsOf=ym=>S.alr.filter(a=>a.kind==='abs'&&a.etat==='report'&&a.reg===ym).sort((a,b)=>a.k.localeCompare(b.k));
+const regTxt=a=>'Régularisation paie de '+mlab(a.k.slice(0,7))+' : '+(a.nouveau||('suppression '+a.ancien))+' du '+fds(a.k);
+const ppTxt=p=>p.n?mlab(p.from)+' : '+p.n+' × '+(p.u!=null?eur(p.u):'montants variables')+' = '+eur(p.t)+(p.man?' (saisi)':''):'';
 function calc(e,k){const r=recOf(e,k),p=ph(e,k);if(!r){const v=prev(e,k);if(!PCODES.includes(v))return null;return v==='CP'||v==='CP.S'?{f:p,d:0,c:v,pp:false,plan:1}:v==='Réc'?{f:0,d:-p,c:v,pp:false,plan:1}:{f:0,d:0,c:v,pp:false,plan:1}}
   if(!r.c)return{f:r.h??p,d:(r.h??p)-p,c:'',pp:r.pp,wait:r.h==null};if(r.c==='Réc')return{f:0,d:-p,c:r.c,pp:false};if(r.c==='CP'||r.c==='CP.S')return{f:p,d:0,c:r.c,pp:false};return{f:0,d:0,c:r.c,pp:false}}
 function tot(e,keys){const o={f:0,d:0,pp:0,p:0,j:0,c:{},ret:0,plus:0,cpd:[],obs:[]};for(const c of CODES)o.c[c[0]]=0;
@@ -280,12 +318,13 @@ const ranges=ks=>{const o=[];for(let i=0;i<ks.length;i++){let j=i;while(j+1<ks.l
 function paie(e,keys){const rows=Object.fromEntries(PAIE.map(([l,c])=>[c,{k:[],j:0,h:0}]));const ret=[],plus=[],aj=[],com=[];let rh=0,ph2=0;
   for(const k of keys){const x=calc(e,k),r=recOf(e,k);if(!x)continue;
     if(x.c&&rows[x.c]){const o=rows[x.c];o.k.push(k);o.j++;o.h+=ph(e,k)}
-    if(x.pp){const o=rows.PP;o.k.push(k);o.j++}
     if(x.c==='AJ')aj.push(k);
     if(!x.c&&x.d<0){ret.push(k);rh-=x.d}if(!x.c&&x.d>0){plus.push(k);ph2+=x.d}
     if(r?.com&&!/^retard$/i.test(r.com))com.push(dm(k)+' : '+r.com)}
-  for(const c in rows)rows[c].d=c==='PP'?'':ranges(rows[c].k);
-  const cm=[];if(rh)cm.push('Retards / heures en moins : '+nf(rh)+' h ('+ret.map(dm).join(', ')+')');if(ph2)cm.push('Heures en plus : '+nf(ph2)+' h ('+plus.map(dm).join(', ')+')');if(aj.length)cm.push('Absence justifiée : '+aj.map(dm).join(', '));
+  for(const c in rows)rows[c].d=ranges(rows[c].k);
+  const ym=(keys[0]||TK).slice(0,7),pp=ppPaid(e,ym);rows.PP={k:[],j:pp.n||0,h:0,d:ppTxt(pp),t:pp.t||0,pp};
+  const arr=S.am.filter(a=>a.e===e.id&&a.du<=keys.at(-1)&&a.au>=keys[0]).map(a=>(a.t==='AT'?'Accident du travail':'Arrêt maladie')+' du '+fds(a.du)+' au '+fds(a.au)+(a.au0&&a.au0!==a.au?' (prolongé, fin initiale '+fds(a.au0)+')':''));
+  const cm=[];if(rh)cm.push('Retards / heures en moins : '+nf(rh)+' h ('+ret.map(dm).join(', ')+')');if(ph2)cm.push('Heures en plus : '+nf(ph2)+' h ('+plus.map(dm).join(', ')+')');if(aj.length)cm.push('Absence justifiée : '+aj.map(dm).join(', '));cm.push(...arr);
   return{rows,com:cm.concat(com),h:e.pt.reduce((a,b)=>a+b,0)}}
 const ACTV={'Maraîchage':'Maraîchage','Espace Vert':'Espaces Verts','Conserverie / Traiteur':'Transformation','Boutique':'Boutique','Bâtiment':'Bâtiment','Logistique':'Logistique'};
 const MOIS=['JANVIER','FÉVRIER','MARS','AVRIL','MAI','JUIN','JUILLET','AOÛT','SEPTEMBRE','OCTOBRE','NOVEMBRE','DÉCEMBRE'];
@@ -327,11 +366,15 @@ function buildHebdo(X,wk,list,eti){
   }
   return wb;
 }
+// enregistre un fichier : via claude.ai si disponible, sinon téléchargement normal du navigateur
+async function saveFile(name,buf){let dl=null;try{dl=await window.claude?.use?.('downloads')}catch(e){}
+  if(dl){await dl.save({filename:name,data:buf});return}
+  const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
+  a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
 async function hebdoXlsx(btn){const msg=$('#hmsg');btn.disabled=true;msg.textContent='Préparation du fichier...';
-  try{const dl=await window.claude?.use?.('downloads');if(!dl){msg.textContent="Le téléchargement n'est possible qu'en ouvrant la page dans claude.ai.";return}
-    const wk=wdays(monday(parse(U.day))),list=team(U.eq,U.day),eti=ETIS.find(t=>t[0]===U.eq)[1];
+  try{const wk=wdays(monday(parse(U.day))),list=team(U.eq,U.day),eti=ETIS.find(t=>t[0]===U.eq)[1];
     const X=await loadXL(),wb=buildHebdo(X,wk,list,eti),buf=await wb.xlsx.writeBuffer();msg.textContent='';
-    await dl.save({filename:hebdoName(wk[0]),data:buf});msg.textContent='Fichier enregistré.'}
+    await saveFile(hebdoName(wk[0]),buf);msg.textContent='Fichier enregistré.'}
   catch(err){msg.textContent=err?.code==='declined'?'Téléchargement annulé.':'Le fichier n\'a pas pu être créé ('+(err?.code||err?.message||'erreur')+').'}
   finally{btn.disabled=false}}
 const hebdoName=k=>'FICHIER HEBDO S'+semN(k)+' '+U.eq.replace(/[\/\\]/g,'-')+'.xlsx';
@@ -369,14 +412,14 @@ function vEti(){
     h+=`<div class="bar"><h2>${fd(U.day)} · ${work.length} prévus au planning</h2></div><p class="mut" style="margin-top:0">Le matin, choisis le statut de chacun (Présent ou un code). Plus tard, en fin de journée ou le lendemain, indique les heures faites (en gris, les heures prévues), puis appuie sur « Valider la journée ».</p><ul class="l">${list.map(e=>{
       const p=ph(e,U.day),r=recOf(e,U.day)||{},x=calc(e,U.day),lock=!!S.val[wkey]?.[e.id],dis=lock?' disabled':'';
       const pr=prev(e,U.day);
+      const am=amOn(e,U.day);if(am)return `<li class="emp nt"><div class="who"><b>${nm(e)}</b><span>🔒 ${esc(aT(am))} du ${fds(am.du)} au ${fds(am.au)}, saisi par la paie. Non modifiable ici.</span></div>${chip(pr)}</li>`;
       if(!recOf(e,U.day)&&PCODES.includes(pr))return `<li class="emp nt"><div class="who"><b>${nm(e)}</b><span>${esc(CN[pr][1])}, prévu au planning</span></div>${chip(pr)}</li>`;
-      if(!p&&!r.c&&!(r.h>0))return `<li class="emp nt"><div class="who"><b>${nm(e)}</b><span>${pr==='F'?'Jour férié':'Repos prévu (NT)'}</span></div>${lock?'':`<button class="b g" data-a="ntwork" data-v="${e.id}">Il a travaillé ce jour</button>`}</li>`;
+      if(!p&&!r.c&&!(r.h>0))return `<li class="emp nt"><div class="who"><b>${nm(e)}</b><span>${pr==='F'?'Jour férié':'Repos prévu (NT)'}${amOf(e,U.day)?' · en arrêt':''}</span></div>${lock||amOf(e,U.day)?'':`<button class="b g" data-a="ntwork" data-v="${e.id}">Il a travaillé ce jour</button>`}</li>`;
       const has=!!recOf(e,U.day),nr=!has&&!lock,ok=!!r.ok,dz=lock||ok?' disabled':'';return `<li class="emp${lock?' lock':''}${nr?' todo':''}"><div class="who"><b>${nm(e)}</b><span>Prévu : ${nf(p)} h${EQS(U.eq).length>1?' · '+esc(e.eq):''}${e.dph?' · Dispositif Premières Heures':''}</span>${nr?'<span class="warn">À saisir</span>':!has?'':ok?'<span class="ok">Journée validée ✓</span>':'<span class="warn" style="font-weight:500">Statut noté, journée à valider</span>'}</div>
       <label class="f">Heures faites<input type="number" min="0" max="12" step="0.25" inputmode="decimal" id="h-${e.id}" data-f="h" data-e="${e.id}" value="${r.c?0:(r.h??'')}" placeholder="${nf(p)}"${!has||r.c||lock||ok?' disabled':''}></label>
       <label class="f">Statut<select id="c-${e.id}" data-f="c" data-e="${e.id}"${dz}><option value="-"${has?'':' selected'}>À saisir</option><option value=""${has&&!r.c?' selected':''}>Présent</option>${CODES.map(c=>`<option value="${c[0]}"${has&&r.c===c[0]?' selected':''}>${c[0]} · ${c[1]}</option>`).join('')}</select></label>
       <div style="display:grid;gap:2px;justify-items:start"><label class="pan"><input type="checkbox" id="pp-${e.id}" data-f="pp" data-e="${e.id}"${r.pp?' checked':''}${!has||r.c||lock||ok?' disabled':''}> P.P</label>${has&&x&&!x.wait?`<span class="dl ${x.d<0?'m':x.d>0?'p':''}">${x.d?sg(x.d)+' h':'± 0 h'}</span>`:has?'<span class="mut">heures à saisir</span>':'<span class="mut">pas encore saisi</span>'}</div>
-      ${r.c==='ANJ'&&!lock&&!ok?`<div class="row lat"><span class="mut">Corriger l'ANJ :</span><button class="b g" data-a="late" data-v="${e.id}">Arrivé en retard</button><button class="b g" data-a="toam" data-v="${e.id}">Arrêt maladie</button><button class="b g" data-a="toaj" data-v="${e.id}">Absence justifiée</button></div>`:''}
-      <details${r.com?' open':''}><summary>Commentaire</summary><input id="co-${e.id}" data-f="com" data-e="${e.id}" placeholder="Ex. : retard bus, chantier à finir" value="${esc(r.com)}" style="width:100%"${dz}></details>${has&&!lock?`<div class="row">${ok?`<button class="b g" data-a="unok" data-v="${e.id}">Modifier</button>`:`<button class="b r" data-a="okday" data-v="${e.id}">Valider la journée</button>`}<span class="err" id="ok-${e.id}"></span></div>`:''}
+      <details${r.com?' open':''}><summary>Commentaire</summary><input id="co-${e.id}" data-f="com" data-e="${e.id}" placeholder="Ex. : retard bus, chantier à finir" value="${esc(r.com)}" style="width:100%"${dz}></details>${r.hist?.length?`<details><summary>Historique (${r.hist.length})</summary>${r.hist.map(x=>`<div class="mut">${fdt(x.at)} · ${esc(x.by)} : ${esc(x.de||'rien')} → ${esc(x.vers||'rien')}</div>`).join('')}</details>`:''}${has&&!lock?`<div class="row">${ok?`<button class="b g" data-a="unok" data-v="${e.id}">Modifier</button>`:`<button class="b r" data-a="okday" data-v="${e.id}">Valider la journée</button>`}<span class="err" id="ok-${e.id}"></span></div>`:''}
       ${lock?'<small>Semaine signée : plus modifiable ici.</small>':''}</li>`}).join('')}</ul>`;
   }else if(U.tab==='val'){
     h+=`<p class="mut" style="margin-top:0">Semaine du ${fd(wk[0])} au ${fd(wk[4])}. Tu vérifies, puis tu tends ton téléphone au salarié pour qu'il signe « bon pour accord ». S'il est absent, tu valides seul.</p><div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th class="n">Jours</th><th class="n">Heures faites / prévues</th><th class="n">En + ou en −</th><th>Codes</th><th class="n">P.P</th><th>Observations</th><th>Validation</th></tr></thead><tbody>${list.map(e=>{
@@ -428,18 +471,103 @@ function vDir(){
 </div>
   <h3 style="margin-top:24px">Décisions prises</h3><div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Dates</th><th class="n">Durée</th><th>Décision</th></tr></thead><tbody>${done.map(q=>`<tr><td><b>${nm(EN(q.e))}</b></td><td>du ${fd(q.du)} au ${fd(q.au)}</td><td class="n">${nbJ(q.du,q.au)} j</td><td class="${q.etat==='accepte'?'ok':'warn'}">${q.etat==='accepte'?'Acceptée':'Refusée'} <span class="mut">${esc(q.dirAt||'')}</span></td></tr>`).join('')}${rdone.map(m=>`<tr><td><b>${nm(EN(m.e))}</b></td><td>Récup le ${fd(m.k)}</td><td class="n">${sg(m.h)} h</td><td class="${m.etat==='accepte'?'ok':'warn'}">${m.etat==='accepte'?'Acceptée':'Refusée'} <span class="mut">${esc(m.dirAt||'')}</span></td></tr>`).join('')}</tbody></table></div>`;
 }
+function paieEtat(ym){const pm=S.prm.paie[ym]||{},ok=isPaie(),na=S.alr.filter(a=>a.kind==='abs'&&a.etat==='a_traiter'&&a.k.startsWith(ym)).length;
+  return `<div class="pnl" style="margin-bottom:14px"><h3>Paie de ${mlab(ym)}</h3><div class="row">
+  ${pm.debut?`<span class="ok">✓ Préparation commencée le ${fdt(pm.debut)}${pm.debutPar?' ('+esc(pm.debutPar)+')':''}</span>`:ok?`<button class="b r" data-a="pdeb">Début de préparation des paies</button>`:'<span class="mut">Préparation pas encore commencée.</span>'}
+  ${pm.fin?`<span class="ok">✓ Paies terminées le ${fdt(pm.fin)}${pm.finPar?' ('+esc(pm.finPar)+')':''}</span>`:pm.debut&&ok?`<button class="b r" data-a="pfin">Paies terminées</button>`:''}
+  ${na?`<button class="b g" data-a="rt" data-v="alr"><span class="warn">${na} alerte${na>1?'s':''} d'absence à traiter</span></button>`:''}</div>
+  <p class="mut" style="margin:8px 0 0;font-size:14px">${!pm.debut?`Exporte d'abord le fichier Excel du mois, puis clique « Début de préparation des paies » : toute absence saisie ou modifiée ensuite pour ${mlab(ym)} crée une alerte dans « Alertes paie ».`:!pm.fin?`Les absences saisies ou modifiées depuis le début de la préparation arrivent dans « Alertes paie ». Quand les bulletins sont finalisés, clique « Paies terminées ».`:`Toute nouvelle absence de ${mlab(ym)} est reportée automatiquement dans les régularisations de ${mlab(ymAdd(ym,1))}.`}</p></div>`}
+function ppPanel(es){const ym=U.mois,pm=ymAdd(ym,-1),open=U.ppo??(ym==='2027-01'),ok=isPaie();
+  return `<details class="pnl" style="margin-bottom:14px"${open?' open':''}><summary data-a="ppo" style="cursor:pointer;font-weight:700;min-height:32px">Primes paniers payées en ${mlab(ym)} (acquises en ${mlab(pm)})</summary>
+  <p class="mut" style="font-size:14px">Les primes paniers d'un mois sont payées sur la paie du mois suivant. Le calcul est automatique à partir des cases P.P cochées par les encadrants en ${mlab(pm)}, au montant en vigueur ce mois-là (${eur(rateAt(monthDays(pm).at(-1)))}, modifiable dans Paramètres). En gris, le calcul automatique. ${ym==='2027-01'?"<b>Janvier 2027 : les primes de décembre 2026 ne sont pas dans l'appli, saisis-les à la main.</b> Le total se calcule tout seul et peut être corrigé.":'Une correction à la main reste possible.'}</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th class="n">Nombre</th><th class="n">Montant unitaire (€)</th><th class="n">Total (€)</th><th></th></tr></thead><tbody>${es.map(e=>{const p=ppPaid(e,ym),dis=ok?'':' disabled';
+    return `<tr><td><b>${nm(e)}</b>${p.man?'<br><span class="mut">saisi à la main</span>':''}</td><td class="n"><input type="number" min="0" step="1" style="width:6em" id="ppn-${e.id}" data-ppf="n" data-e="${e.id}" value="${p.man?p.n:''}" placeholder="${p.n}"${dis}></td><td class="n"><input type="number" min="0" step="0.01" style="width:7em" id="ppu-${e.id}" data-ppf="u" data-e="${e.id}" value="${p.man?p.u:''}" placeholder="${p.u??''}"${dis}></td><td class="n"><input type="number" min="0" step="0.01" style="width:8em" id="ppt-${e.id}" data-ppf="t" data-e="${e.id}" value="${p.man?p.t:''}" placeholder="${p.t}"${dis}></td><td>${p.man&&ok?`<button class="b g" data-a="ppauto" data-v="${e.id}">Calcul automatique</button>`:''}</td></tr>`}).join('')}</tbody></table></div></details>`}
+function setPP(t){if(!isPaie())return;const ym=U.mois,id=t.dataset.e,e=EN(id),cur=ppPaid(e,ym),f=t.dataset.ppf;
+  const m=(S.prm.ppm[ym]??={})[id]??={n:cur.n,u:cur.u??rateAt(monthDays(ymAdd(ym,-1)).at(-1)),t:cur.t,tm:false};
+  const v=Math.max(0,Number(String(t.value).replace(',','.'))||0);
+  if(f==='t'){m.t=v;m.tm=true}else{m[f]=v;if(!m.tm)m.t=Math.round(m.n*m.u*100)/100}
+  m.at=new Date().toISOString();m.by=ME();save();render();$('#pp'+f+'-'+id)?.focus()}
+
+// ---- alertes de paie ----
+function alertes(){const o=[],seen=id=>S.alr.find(a=>a.id===id),lim='2026-12-01';
+  for(const a of S.alr.filter(a=>a.kind==='abs')){const e=EN(a.e);if(!e)continue;
+    o.push({id:a.id,e,type:'abs',tl:'Absence (paie)',date:a.k,info:`${a.nouveau||'Absence supprimée'} le ${fds(a.k)} · avant : ${a.ancien||'non saisi'} · saisi par ${a.by} le ${fdt(a.at)}`,done:a.etat!=='a_traiter',st:a.etat==='a_traiter'?'À traiter':a.etat==='courant'?'Prise en compte sur la paie de '+mlab(a.k.slice(0,7)):'Reportée sur la paie de '+mlab(a.reg),a})}
+  for(const e of S.emp){if(e.sortie)continue;
+    if(e.fin&&e.fin>=lim){const j=Math.round((parse(e.fin)-parse(TK))/864e5);if(j<=30){const id='fin|'+e.id+'|'+e.fin,s=seen(id);
+      o.push({id,e,type:'fin',tl:'Fin de contrat',date:e.fin,info:(j>=0?`🔴 Fin de contrat dans ${j} jour${j>1?'s':''}`:`🔴 Contrat terminé depuis ${-j} jour${j<-1?'s':''}`)+` : contrat du ${fds(e.debut)} au ${fds(e.fin)}`,done:!!s,st:s?'Traitée':'À traiter',s})}}
+    if(e.debut){const d=parse(e.debut),an=key(new Date(d.getFullYear()+1,d.getMonth(),d.getDate()));if(an>=lim&&an.slice(0,7)<=TK.slice(0,7)){const id='anc|'+e.id+'|'+an,s=seen(id);
+      o.push({id,e,type:'anc',tl:'Ancienneté',date:an,info:`🟠 ${an<=TK?'A atteint':'Atteindra'} 1 an d'ancienneté le ${fds(an)} (entrée le ${fds(e.debut)})`,done:!!s,st:s?'Traitée':'À traiter',s})}}}
+  return o.sort((a,b)=>(a.done-b.done)||a.date.localeCompare(b.date))}
+const nbAlertes=()=>alertes().filter(a=>!a.done).length;
+function vAlr(){const all=alertes(),ok=isPaie(),L=all.filter(a=>(!U.lt||a.type===U.lt)&&(!U.le||a.e.id===U.le)&&(!U.ls||(U.ls==='a_traiter'?!a.done:a.done))),n=all.filter(a=>!a.done).length;
+  const emps=[...new Map(all.map(a=>[a.e.id,a.e])).values()].sort((a,b)=>(a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr'));
+  return `<div class="bar"><div><h2>Alertes paie <span class="chip" style="background:${n?'#c8371e':'#2f7d4f'}">${n} à traiter</span></h2><p class="mut" style="margin:0;max-width:80ch">Fins de contrat (30 jours avant), anniversaires d'un an d'ancienneté (dès le début du mois), et absences saisies ou modifiées pendant la préparation des paies.</p></div></div>
+  <div class="row" style="margin-bottom:12px"><label class="f">Type d'alerte<select id="l-t" data-u="lt"><option value="">Toutes</option>${[['abs','Absence (paie)'],['fin','Fin de contrat'],['anc','Ancienneté']].map(([v,l])=>`<option value="${v}"${U.lt===v?' selected':''}>${l}</option>`).join('')}</select></label>
+  <label class="f">Salarié<select id="l-e" data-u="le"><option value="">Tous</option>${emps.map(e=>`<option value="${e.id}"${U.le===e.id?' selected':''}>${nm(e)}</option>`).join('')}</select></label>
+  <label class="f">Statut<select id="l-s" data-u="ls"><option value="">Tous</option><option value="a_traiter"${U.ls==='a_traiter'?' selected':''}>À traiter</option><option value="traitee"${U.ls==='traitee'?' selected':''}>Traitées</option></select></label></div>
+  ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Type d'alerte</th><th>Date d'échéance</th><th>Information</th><th>Statut</th><th>Action</th></tr></thead><tbody>${L.map(a=>{const ym=a.date.slice(0,7);
+    const act=a.done?(a.type==='abs'?`<button class="b g" data-a="alrv" data-v="${a.id}">Historique</button>`:''):!ok?'<span class="mut">Réservé à la paie</span>':a.type==='abs'?`<div style="display:grid;gap:6px"><button class="b r" data-a="alrA" data-v="${a.id}">Prendre en compte sur la paie de ${mlab(ym)}</button><button class="b g" data-a="alrB" data-v="${a.id}">Reporter sur la paie de ${mlab(ymAdd(ym,1))}</button></div>`:`<button class="b r" data-a="alrok" data-v="${a.id}">Marquer comme traitée</button>`;
+    return `<tr><td><b>${nm(a.e)}</b><br><span class="mut">${esc(a.e.eq)}</span></td><td>${a.tl}</td><td>${fds(a.date)}</td><td>${esc(a.info)}</td><td class="${a.done?'ok':'warn'}">${esc(a.st)}${a.s?`<br><span class="mut" style="font-weight:400">${fdt(a.s.at)} · ${esc(a.s.by)}</span>`:''}</td><td>${act}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="pnl mut">Aucune alerte avec ces filtres.</p>'}`}
+
+// ---- arrêts maladie ----
+const aStat=a=>TK<a.du?'À venir':TK>a.au?'Terminé':'En cours';
+const aProl=a=>(a.hist||[]).some(h=>h.act==='prolongation');
+const aT=a=>a.t==='AT'?'Accident du travail':'Arrêt maladie';
+function vAm(){const ok=isPaie(),q=U.aq.trim().toLowerCase();
+  const L=S.am.filter(a=>{const e=EN(a.e);if(!e)return false;if(q&&!(e.nom+' '+e.prenom+' '+e.prenom+' '+e.nom).toLowerCase().includes(q))return false;
+    if(U.amo&&!(a.du.slice(0,7)<=U.amo&&a.au.slice(0,7)>=U.amo))return false;if(U.ast&&aStat(a)!==U.ast)return false;if(U.apr&&(U.apr==='oui')!==aProl(a))return false;return true}).sort((a,b)=>b.du.localeCompare(a.du));
+  const sc={'À venir':'#8a5a00','En cours':'#a33a6b','Terminé':'#2f7d4f'};
+  return `<div class="bar"><div><h2>Arrêts maladie</h2><p class="mut" style="margin:0;max-width:80ch">Les arrêts sont saisis ici d'après le document transmis par le salarié, uniquement par la comptable et le secrétariat. Les jours de l'arrêt passent tout seuls en AM (ou AT) dans le planning prévisionnel, la saisie du jour des encadrants (non modifiable par eux) et le suivi du mois. Les dates réelles de l'arrêt sont gardées, y compris les jours non travaillés, et apparaissent dans les commentaires de paie.</p></div>
+  ${ok?'<button class="b r" data-a="amnew">Saisir un arrêt maladie</button>':'<span class="mut">Saisie réservée à la comptable et au secrétariat.</span>'}</div>
+  <div class="row" style="margin-bottom:12px"><label class="f">Nom ou prénom<input id="a-q" data-u="aq" data-live="1" value="${esc(U.aq)}" placeholder="Rechercher"></label><label class="f">Mois<input type="month" id="a-m" data-u="amo" value="${esc(U.amo)}"></label>
+  <label class="f">Statut<select id="a-s" data-u="ast"><option value="">Tous</option>${['À venir','En cours','Terminé'].map(s=>`<option${U.ast===s?' selected':''}>${s}</option>`).join('')}</select></label>
+  <label class="f">Prolongé<select id="a-p" data-u="apr"><option value="">Tous</option><option value="oui"${U.apr==='oui'?' selected':''}>Prolongés</option><option value="non"${U.apr==='non'?' selected':''}>Non prolongés</option></select></label>
+  <button class="b g" data-a="amreset">Réinitialiser les filtres</button></div>
+  ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Type</th><th>Date de début</th><th>Date de fin</th><th>Statut</th><th>Actions</th></tr></thead><tbody>${L.map(a=>{const e=EN(a.e),s=aStat(a);
+    return `<tr><td><b>${nm(e)}</b><br><span class="mut">${esc(e.eq)}</span></td><td>${aT(a)}</td><td>${fds(a.du)}</td><td>${fds(a.au)}${aProl(a)?`<br><span class="mut">prolongé (fin initiale ${fds(a.au0)})</span>`:''}</td><td><span class="chip" style="background:${sc[s]}">${s}</span></td>
+    <td><div class="row"><button class="b g" data-a="amview" data-v="${a.id}">Consulter</button>${ok?`<button class="b g" data-a="amprol" data-v="${a.id}">Prolonger</button><button class="b g" data-a="amedit" data-v="${a.id}">Modifier</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`:`<p class="pnl mut">${S.am.length?'Aucun arrêt avec ces filtres.':'Aucun arrêt enregistré.'}</p>`}`}
+function amForm(a){const d=a||{e:'',du:TK,au:TK,t:'AM',com:''},list=S.emp.filter(e=>!e.sortie||e.id===d.e);
+  modal(`<h2>${a?'Modifier l\'arrêt':'Saisir un arrêt maladie'}</h2><div style="display:grid;gap:10px">
+  <label class="f">Salarié<select id="am-e"${a?' disabled':''}><option value="">Choisir…</option>${list.map(e=>`<option value="${e.id}"${e.id===d.e?' selected':''}>${nm(e)} · ${esc(e.eq)}</option>`).join('')}</select></label>
+  <div class="row"><label class="f" style="flex:1">Date de début (premier jour)<input type="date" id="am-du" value="${esc(d.du)}"></label><label class="f" style="flex:1">Date de fin (dernier jour)<input type="date" id="am-au" value="${esc(d.au)}"></label></div>
+  <label class="f">Type d'arrêt<select id="am-t"><option value="AM"${d.t!=='AT'?' selected':''}>Arrêt maladie</option><option value="AT"${d.t==='AT'?' selected':''}>Accident du travail</option></select></label>
+  <label class="f">Commentaire (facultatif)<input id="am-c" value="${esc(d.com)}"></label>
+  <div class="err" id="am-err"></div><div class="row" style="justify-content:space-between">${a?`<button class="b g" data-a="amdel" data-v="${a.id}">Supprimer l'arrêt</button>`:'<span></span>'}<div class="row"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="amsave" data-v="${a?a.id:''}">Enregistrer</button></div></div></div>`)}
+const amCheck=(eid,du,au,id)=>{if(!eid)return 'Choisis le salarié.';if(!du||!au)return 'Indique les deux dates.';if(au<du)return 'La date de fin doit être égale ou postérieure à la date de début.';
+  const o=S.am.find(x=>x.e===eid&&x.id!==id&&!(x.au<du||x.du>au));return o?`Ce salarié a déjà un arrêt du ${fds(o.du)} au ${fds(o.au)} qui chevauche ces dates : prolonge-le ou modifie-le plutôt.`:''};
+function amApply(e,ks,fn){track(e,ks,fn);save();close();render()}
+// ---- salariés : filtres ----
+const ctype=e=>e.dph?'DPH':(e.contrat||'CDDI');
+const sStat=e=>e.sortie?'Sorti':e.fin&&e.fin<TK?'Contrat terminé':e.debut>TK?'À venir':'Actif';
+function salList(){const q=U.sq.trim().toLowerCase();
+  return S.emp.filter(e=>(!q||(e.nom+' '+e.prenom+' '+e.prenom+' '+e.nom).toLowerCase().includes(q))&&(!U.sse||e.eq===U.sse)&&(!U.sct||ctype(e)===U.sct)&&(!U.sasp||(e.asp||'(sans ASP)')===U.sasp)&&(!U.sst||sStat(e)===U.sst)
+    &&(!U.sd1||e.debut>=U.sd1)&&(!U.sd2||e.debut<=U.sd2)&&(!U.sf1||(e.fin||'')>=U.sf1)&&(!U.sf2||(e.fin&&e.fin<=U.sf2)))}
+function salFiltres(){const uniq=a=>[...new Set(a)].sort((x,y)=>x.localeCompare(y,'fr')),opt=(cur,vals)=>vals.map(v=>`<option${cur===v?' selected':''}>${esc(v)}</option>`).join('');
+  return `<div class="pnl" style="margin:10px 0 14px"><div class="row" style="align-items:end">
+  <label class="f">Nom ou prénom<input id="s-q" data-u="sq" data-live="1" value="${esc(U.sq)}" placeholder="Rechercher"></label>
+  <label class="f">Secteur<select id="s-se" data-u="sse"><option value="">Tous</option>${opt(U.sse,TEAMS.map(t=>t[0]))}</select></label>
+  <label class="f">Type de contrat<select id="s-ct" data-u="sct"><option value="">Tous</option>${opt(U.sct,uniq(['CDDI',...S.emp.map(ctype)]))}</select></label>
+  <label class="f">ASP<select id="s-asp" data-u="sasp"><option value="">Toutes</option>${opt(U.sasp,uniq(S.emp.map(e=>e.asp||'(sans ASP)')))}</select></label>
+  <label class="f">Statut<select id="s-st" data-u="sst"><option value="">Tous</option>${opt(U.sst,['Actif','À venir','Contrat terminé','Sorti'])}</select></label></div>
+  <div class="row" style="align-items:end;margin-top:8px"><label class="f">Entrée du<input type="date" id="s-d1" data-u="sd1" value="${esc(U.sd1)}"></label><label class="f">au<input type="date" id="s-d2" data-u="sd2" value="${esc(U.sd2)}"></label>
+  <label class="f">Fin de contrat du<input type="date" id="s-f1" data-u="sf1" value="${esc(U.sf1)}"></label><label class="f">au<input type="date" id="s-f2" data-u="sf2" value="${esc(U.sf2)}"></label>
+  <button class="b g" data-a="sreset">Réinitialiser les filtres</button></div></div>`}
 const moisSel=()=>{const[a,b]=U.mois.split('-').map(Number),p=key(new Date(a,b-2,1)).slice(0,7),n=key(new Date(a,b,1)).slice(0,7);return `<div class="row" role="group" aria-label="Mois"><button class="b g" data-a="mois" data-v="${p}" aria-label="Mois précédent">‹</button><b style="min-width:9em;text-align:center">${Mlab(U.mois)}</b><button class="b g" data-a="mois" data-v="${n}" aria-label="Mois suivant">›</button></div>`};
 const eqSel=()=>`<label class="f">Équipe<select id="f-eq" data-u="fe"><option value="">Toutes</option>${TEAMS.map(t=>`<option${U.fe===t[0]?' selected':''}>${esc(t[0])}</option>`).join('')}</select></label>`;
 function vRh(){
-  let h=tabs(U.rt,[['prev','Planning prévisionnel'],['mois','Suivi du mois'],['recup','Suivi des récup'],['cp','Congés payés'],['sal','Salariés'],['xl','Export Excel'],['par','Paramètres']],'rt');
+  const na=nbAlertes();
+  let h=tabs(U.rt,[['prev','Planning prévisionnel'],['mois','Suivi du mois'],['am','Arrêts maladie'],['alr','Alertes paie'+(na?` <span class="chip" style="background:#c8371e">${na}</span>`:'')],['recup','Suivi des récup'],['cp','Congés payés'],['sal','Salariés'],['xl','Export Excel'],['par','Paramètres']],'rt');
+  if(U.rt==='am')return h+vAm();if(U.rt==='alr')return h+vAlr();
   const es=S.emp.filter(e=>!U.fe||e.eq===U.fe);
   if(U.rt==='prev'){
     h+=`<div class="bar"><div><h2>Planning de ${mlab(U.mois)}</h2><p class="mut" style="margin:0;max-width:80ch">Rempli par la comptable en début de mois, comme l'onglet « 01Prév ». Pour les jours passés, la case montre ce que l'encadrant a saisi (souligné). <b>Toutes les cases se modifient, à n'importe quelle date</b>, même une semaine déjà signée : par exemple une ANJ qui devient un arrêt maladie quand le certificat arrive. En orange, ce qui a été modifié.</p></div><div class="row">${moisSel()}${eqSel()}<button class="b g" data-a="resetprev">Revenir au planning type (ce mois)</button></div></div>
     <div class="scroll"><table class="grid"><thead><tr><th>Nom Prénom</th>${MONTH.map(k=>{const w=parse(k).getDay();return `<th class="${w%6?'':'we'}">${JI[w]}<br>${parse(k).getDate()}</th>`}).join('')}<th>Équipe</th></tr></thead><tbody>${es.map(e=>`<tr><td>${nm(e)}</td>${MONTH.map(k=>{const p=prev(e,k),w=parse(k).getDay();if(!(w%6))return '<td class="we"></td>';if(p==='F')return '<td class="fe">férié</td>';const z=shown(e,k),q=z.v,ov=S.prev[e.id]?.[k]!==undefined||recOf(e,k)?.byPaie;return `<td><button data-a="cyc" data-e="${e.id}" data-v="${k}" class="${q==='NT'?'NT':q==='3,5'||typeof q==='number'?'h':''}${ov?' ov':''}${z.rl?' rl':''}"${CN[q]?` style="color:${CN[q][2]}"`:''} aria-label="${nm(e)} ${fd(k)} : ${esc(pv(q))}">${esc(pv(q))}</button></td>`}).join('')}<td class="mut">${esc(e.eq)}</td></tr>`).join('')}</tbody></table></div>`;
   }else if(U.rt==='mois'){
     const ks=MONTH,list=es.filter(e=>!U.abs||(()=>{const p=paie(e,ks);return PAIE.some(([l,c])=>c!=='PP'&&p.rows[c].j)||p.com.length})());
-    h+=`<div class="bar"><div><h2>Préparation des éléments variables de paie</h2><p class="mut" style="margin:0">${Mlab(U.mois)} : saisies jusqu'au ${fd(TK)} et congés déjà posés au planning. Même présentation que le tableau de la comptable, rempli tout seul à partir des saisies des encadrants et du planning. Clique un nom pour voir le détail jour par jour.</p></div><div class="row">${moisSel()}${eqSel()}<label class="pan"><input type="checkbox" id="f-abs" data-u="abs"${U.abs?' checked':''}> Seulement ceux qui ont des absences</label><button class="b r" data-a="xlsx">Exporter en Excel</button></div></div><p class="mut" id="xmsg" style="margin-top:-6px"></p>
-    <div class="scroll"><table class="paie"><thead><tr><th>Nom/prénom</th><th>Entrée le</th><th class="n">Horaires du contrat</th><th colspan="4">Absences (date / en jour / en heure)</th><th>Commentaires</th></tr></thead><tbody>${list.map(e=>{const p=paie(e,ks);return PAIE.map(([l,c],i)=>{const o=p.rows[c];return `<tr${i===0?' class="top"':''}>${i===0?`<td rowspan="10"><button class="lnk" data-a="det" data-v="${e.id}">${nm(e)}</button><br><span class="mut">${esc(e.eq)}</span></td><td rowspan="10">${fds(e.debut).replace(/\/20(\d\d)$/,'/$1')}</td><td rowspan="10" class="n">${nf(p.h)}</td>`:''}<td class="lb">${l}</td><td>${esc(o.d)}</td><td class="n">${o.j||''}</td><td class="n">${o.h?nf(o.h):''}</td>${i===0?`<td rowspan="10" class="cm">${p.com.map(esc).join('<br>')}</td>`:''}</tr>`}).join('')}).join('')}</tbody></table></div>`;
+    h+=`<div class="bar"><div><h2>Préparation des éléments variables de paie</h2><p class="mut" style="margin:0">${Mlab(U.mois)} : saisies jusqu'au ${fd(TK)} et congés déjà posés au planning. Même présentation que le tableau de la comptable, rempli tout seul à partir des saisies des encadrants et du planning. Clique un nom pour voir le détail jour par jour.</p></div><div class="row">${moisSel()}${eqSel()}<label class="pan"><input type="checkbox" id="f-abs" data-u="abs"${U.abs?' checked':''}> Seulement ceux qui ont des absences</label><button class="b r" data-a="xlsx">Exporter en Excel</button></div></div><p class="mut" id="xmsg" style="margin-top:-6px"></p>${paieEtat(U.mois)}${ppPanel(es)}
+    <div class="scroll"><table class="paie"><thead><tr><th>Nom/prénom</th><th>Entrée le</th><th class="n">Horaires du contrat</th><th colspan="4">Absences (date / en jour / en heure)</th><th>Commentaires</th></tr></thead><tbody>${list.map(e=>{const p=paie(e,ks);return PAIE.map(([l,c],i)=>{const o=p.rows[c];return `<tr${i===0?' class="top"':''}>${i===0?`<td rowspan="10"><button class="lnk" data-a="det" data-v="${e.id}">${nm(e)}</button><br><span class="mut">${esc(e.eq)}</span></td><td rowspan="10">${fds(e.debut).replace(/\/20(\d\d)$/,'/$1')}</td><td rowspan="10" class="n">${nf(p.h)}</td>`:''}<td class="lb">${l}</td><td>${esc(o.d)}</td><td class="n">${o.j||''}</td><td class="n">${c==='PP'?(o.t?eur(o.t):''):o.h?nf(o.h):''}</td>${i===0?`<td rowspan="10" class="cm">${p.com.map(esc).join('<br>')}</td>`:''}</tr>`}).join('')}).join('')}</tbody></table></div>`;
+    const regs=regsOf(U.mois).filter(a=>!U.fe||EN(a.e)?.eq===U.fe);
+    h+=`<h3 style="margin-top:22px">Régularisations du mois précédent</h3><p class="mut" style="margin-top:0">Absences d'un mois dont la paie était déjà préparée, reportées sur la paie de ${mlab(U.mois)}. Elles restent à leur vraie date dans le planning et ne se mélangent pas avec les absences du mois.</p>${regs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Date réelle</th><th>Type d'absence</th><th>Mois de paie initial</th><th>Régularisé sur</th><th>Mention</th></tr></thead><tbody>${regs.map(a=>`<tr><td><b>${EN(a.e)?nm(EN(a.e)):esc(a.e)}</b></td><td>${fds(a.k)}</td><td>${esc(a.nouveau||'Absence supprimée')}<br><span class="mut">${esc((a.ancien||'non saisi')+' → '+(a.nouveau||'supprimé'))}</span></td><td>${Mlab(a.k.slice(0,7))}</td><td>${Mlab(a.reg)}</td><td class="warn">À régulariser en paie<br><span class="mut" style="font-weight:400">${esc(regTxt(a))}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="pnl mut">Aucune régularisation pour ce mois.</p>'}`;
     const e=EN(U.det);
     if(e)h+=`<h3 style="margin-top:22px" id="det">${nm(e)} : détail jour par jour</h3><div class="scroll"><table class="grid"><thead><tr><th></th>${MONTH.map(k=>{const w=parse(k).getDay();return `<th class="${w%6?'':'we'}">${JI[w]}<br>${parse(k).getDate()}</th>`}).join('')}</tr></thead><tbody>
     <tr class="o"><td>Planning prévisionnel</td>${MONTH.map(k=>{const p=prev(e,k);return `<td>${p==='F'?'':esc(pv(p))}</td>`}).join('')}</tr>
@@ -456,7 +584,9 @@ function vRh(){
   }else if(U.rt==='sal'){
     h+=`<div class="bar"><h2>${S.emp.filter(e=>!e.sortie).length} salariés</h2><div class="row"><label class="b g" for="imp" style="display:inline-flex;align-items:center;cursor:pointer">Importer « Listes salariés » (CSV)</label><input type="file" id="imp" accept=".csv,.txt" hidden><button class="b r" data-a="edit" data-v="">Ajouter un salarié</button></div></div>
     <p class="mut" style="margin-top:-6px">L'import lit le même tableau que « Listes salariés » : Salarié ; Début du premier contrat ; Fin dernier contrat ; Poste actuel ; Contrat ; Jour de repos. Dans Excel : Fichier, Enregistrer sous, CSV. L'appli en déduit le planning type de chacun.</p>
-    <div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Équipe</th><th>ASP</th><th>Début du premier contrat</th><th>Fin dernier contrat</th><th>Contrat</th><th>Jour de repos</th></tr></thead><tbody>${S.emp.map(e=>`<tr class="click" data-a="edit" data-v="${e.id}"><td><b>${nm(e)}</b>${e.sortie?'<br><span class="warn">sorti</span>':''}</td><td>${esc(e.eq)}</td><td>${esc(e.asp)}</td><td>${fds(e.debut)}</td><td>${fds(e.fin)}</td><td>${nf(e.pt.reduce((a,b)=>a+b,0))}h/s${e.dph?' · DPH':''}</td><td>${esc(e.repos)}</td></tr>`).join('')}</tbody></table></div>`;
+    ${salFiltres()}`;
+    const L=salList();
+    h+=`<p class="mut" style="margin:0 0 8px">${L.length} salarié${L.length>1?'s':''} affiché${L.length>1?'s':''} sur ${S.emp.length}</p><div class="scroll"><table class="stack"><thead><tr><th>Salarié</th><th>Équipe</th><th>ASP</th><th>Début du premier contrat</th><th>Fin dernier contrat</th><th>Contrat</th><th>Statut</th><th>Jour de repos</th></tr></thead><tbody>${L.map(e=>`<tr class="click" data-a="edit" data-v="${e.id}"><td><b>${nm(e)}</b></td><td>${esc(e.eq)}</td><td>${esc(e.asp)}</td><td>${fds(e.debut)}</td><td>${fds(e.fin)}</td><td>${esc(ctype(e))} · ${nf(e.pt.reduce((a,b)=>a+b,0))}h/s</td><td class="${sStat(e)==='Actif'?'ok':'mut'}">${sStat(e)}</td><td>${esc(e.repos)}</td></tr>`).join('')}</tbody></table></div>`;
   }else if(U.rt==='xl'){
     h+=`<div class="pnl" style="max-width:720px"><h2>Exporter la synthèse du mois</h2><p>Le fichier Excel reprend le « Tableau de préparation des éléments variables de paie » : une case par salarié avec ses absences (dates, jours, heures), ses primes paniers et les commentaires (retards, heures en plus). La comptable peut le retravailler.</p>
     <div class="row"><label class="f">Mois<select id="x-m" disabled><option>${Mlab(U.mois)}</option></select></label>${eqSel()}<label class="pan"><input type="checkbox" id="f-abs2" data-u="abs"${U.abs?' checked':''}> Seulement ceux qui ont des absences</label></div>
@@ -464,15 +594,21 @@ function vRh(){
   }else{
     h+=`<div class="grid2"><div class="pnl"><h3>Notifications aux encadrants</h3><p><b>8 h 30</b> : « Merci de renseigner les présences du jour. »</p><p><b>12 h et 16 h</b> : rappel, seulement s'il reste une ou plusieurs personnes non saisies. L'encadrant peut attendre qu'un retardataire arrive pour noter le retard, au lieu de mettre une absence.</p><p>Le jour de validation : « Merci de valider les relevés hebdomadaires. »</p></div>
     <div class="pnl"><h3>Jour de validation de la semaine</h3>${ETIS.map((t,i)=>`<label class="f" style="margin-bottom:8px">${esc(t[0])}<select id="p-v-${i}" data-p="vday" data-k="${esc(t[0])}"><option value="4"${S.prm.vday[t[0]]==4?' selected':''}>Jeudi</option><option value="5"${S.prm.vday[t[0]]==5?' selected':''}>Vendredi</option></select></label>`).join('')}</div>
+    <div class="pnl"><h3>Prime panier</h3><p style="margin-top:0">Montant actuel : <b>${eur(rateAt(TK))}</b>. Un nouveau montant ne recalcule pas les mois passés : chaque prime garde le montant en vigueur le jour où elle a été acquise.</p>
+    ${isPaie()?`<div class="row" style="align-items:end"><label class="f">Nouveau montant (€)<input type="number" id="pp-m" min="0" step="0.01" style="width:8em" placeholder="8,00"></label><label class="f">À partir du<input type="date" id="pp-d" value="${key(new Date(TODAY.getFullYear(),TODAY.getMonth()+1,1))}"></label><button class="b r" data-a="ppsave">Enregistrer</button></div><div class="err" id="pp-err"></div>`:''}
+    <table style="margin-top:8px"><thead><tr><th>À partir du</th><th class="n">Montant</th><th>Saisi</th></tr></thead><tbody>${S.prm.panier.slice().sort((a,b)=>b.du.localeCompare(a.du)).map(r=>`<tr><td>${r.du<'2001'?'Depuis le début':fds(r.du)}</td><td class="n">${eur(r.m)}</td><td class="mut">${r.at?fdt(r.at)+' · '+esc(r.by):''}</td></tr>`).join('')}</tbody></table></div>
     </div>`;
   }
   return h;
 }
 
 function setRec(t){
-  const id=t.dataset.e,f=t.dataset.f,e=EN(id);S.rec[U.day]??={};if(f==='c'&&t.value==='-'){if(S.rec[U.day][id])delete S.rec[U.day][id];save();render();return}const r=S.rec[U.day][id]??={h:null,c:'',pp:false,com:''};
-  if(f==='h')r.h=Math.max(0,Number(t.value)||0);else if(f==='pp')r.pp=t.checked;else r[f]=t.value;
-  if(f==='c'){if(r.c){r.h=0;r.pp=false}else if(r.h===0)r.h=null}
+  const id=t.dataset.e,f=t.dataset.f,e=EN(id);if(amOn(e,U.day)){U.flash='Ce jour fait partie d\'un arrêt saisi par la paie : il ne peut pas être modifié ici.';render();return}
+  S.rec[U.day]??={};const old=S.rec[U.day][id],was=old?(old.c||'Présent'):'';
+  if(f==='c'&&t.value==='-'){if(old)track(e,[U.day],()=>{delete S.rec[U.day][id]});save();render();return}
+  track(e,[U.day],()=>{const r=S.rec[U.day][id]??={h:null,c:'',pp:false,com:''};
+    if(f==='h')r.h=Math.max(0,Number(t.value)||0);else if(f==='pp')r.pp=t.checked;else r[f]=t.value;
+    if(f==='c'){if(r.c){r.h=0;r.pp=false}else if(r.h===0)r.h=null;const now=r.c||'Présent';if(old&&was!==now)(r.hist??=[]).push({at:new Date().toISOString(),by:ME(),de:was,vers:now})}});
   save();if(f!=='com')render();
 }
 const modal=html=>{$('#mbox').innerHTML=html;$('#modal').classList.add('on')};
@@ -493,7 +629,7 @@ const DAYS5=['Lundi','Mardi','Mercredi','Jeudi','Vendredi'];
 function empForm(){const d=draft;
   modal(`<h2>${d.id?'Modifier':'Nouveau salarié'}</h2><div style="display:grid;gap:10px">
   <div class="row"><label class="f" style="flex:1">NOM<input id="m-nom" value="${esc(d.nom)}"></label><label class="f" style="flex:1">Prénom<input id="m-pre" value="${esc(d.prenom)}"></label></div>
-  <div class="row"><label class="f" style="flex:1">Équipe<select id="m-eq">${TEAMS.map(t=>`<option${d.eq===t[0]?' selected':''}>${esc(t[0])}</option>`).join('')}</select></label><label class="f" style="flex:1">ASP<input id="m-asp" value="${esc(d.asp)}"></label></div>
+  <div class="row"><label class="f" style="flex:1">Équipe<select id="m-eq">${TEAMS.map(t=>`<option${d.eq===t[0]?' selected':''}>${esc(t[0])}</option>`).join('')}</select></label><label class="f" style="flex:1">ASP<input id="m-asp" value="${esc(d.asp)}"></label><label class="f" style="flex:1">Type de contrat<select id="m-ct">${['CDDI','CDD','CDI','Autre'].map(v=>`<option${(d.contrat||'CDDI')===v?' selected':''}>${v}</option>`).join('')}</select></label></div>
   <div class="row"><label class="f" style="flex:1">Début du premier contrat<input type="date" id="m-deb" value="${esc(d.debut)}"></label><label class="f" style="flex:1">Fin dernier contrat<input type="date" id="m-fin" value="${esc(d.fin)}"></label></div>
   <fieldset style="border:1.5px solid var(--ln);border-radius:10px"><legend>Heures prévues chaque jour (0 = repos)</legend><div class="row">${DAYS5.map((j,i)=>`<label class="f" style="width:5.5em">${j}<input type="number" step="0.25" min="0" id="m-pt-${i}" value="${d.pt[i]}"></label>`).join('')}</div></fieldset>
   <div class="row"><label class="f" style="flex:2">Jour de repos (comme dans votre liste)<input id="m-rep" value="${esc(d.repos)}"></label><label class="pan"><input type="checkbox" id="m-dph"${d.dph?' checked':''}> Dispositif Premières Heures</label></div>
@@ -521,8 +657,7 @@ const loadXL=()=>XL||(XL=new Promise((ok,ko)=>{const sc=document.createElement('
 async function exportXlsx(btn){const msg=$('#xmsg');const ks=MONTH;
   const es=S.emp.filter(e=>(!U.fe||e.eq===U.fe)&&(!U.abs||(()=>{const p=paie(e,ks);return PAIE.some(([l,c])=>c!=='PP'&&p.rows[c].j)||p.com.length})()));
   btn.disabled=true;msg.textContent='Préparation du fichier...';
-  try{const dl=await window.claude?.use?.('downloads');if(!dl){msg.textContent="Le téléchargement n'est possible qu'en ouvrant la page dans claude.ai.";return}
-    const X=await loadXL(),wb=new X.Workbook(),ws=wb.addWorksheet('Paie '+mlab(U.mois),{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  try{const X=await loadXL(),wb=new X.Workbook(),ws=wb.addWorksheet('Paie '+mlab(U.mois),{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
     ws.columns=[22,11,11,22,26,9,9,48].map(w=>({width:w}));
     const blue={type:'pattern',pattern:'solid',fgColor:{argb:'FF2E75D6'}},thin={style:'thin'},thick={style:'medium'},F={name:'Times New Roman',size:10};
     ws.mergeCells('A1:E1');Object.assign(ws.getCell('A1'),{value:'TABLEAU DE PREPARATION DES ELEMENTS VARIABLES DE PAIE',fill:blue,font:{...F,size:11,color:{argb:'FFFFFFFF'}},alignment:{horizontal:'center',vertical:'middle'}});
@@ -536,11 +671,15 @@ async function exportXlsx(btn){const msg=$('#xmsg');const ks=MONTH;
       Object.assign(ws.getCell(r,2),{value:fds(e.debut).replace(/\/20(\d\d)$/,'/$1'),font:F,alignment:{horizontal:'center',vertical:'middle'}});
       Object.assign(ws.getCell(r,3),{value:p.h,numFmt:'0.00',font:F,alignment:{horizontal:'center',vertical:'middle'}});
       Object.assign(ws.getCell(r,8),{value:p.com.join('\n'),font:F,alignment:{vertical:'top',wrapText:true}});
-      PAIE.forEach(([l,c],i)=>{const o=p.rows[c],row=r+i;ws.getCell(row,4).value=l;ws.getCell(row,5).value=o.d||null;ws.getCell(row,6).value=o.j||null;ws.getCell(row,7).value=o.h||null;
+      PAIE.forEach(([l,c],i)=>{const o=p.rows[c],row=r+i;ws.getCell(row,4).value=l;ws.getCell(row,5).value=o.d||null;ws.getCell(row,6).value=o.j||null;if(c==='PP'){ws.getCell(row,7).value=o.t||null;ws.getCell(row,7).numFmt='#,##0.00 €'}else ws.getCell(row,7).value=o.h||null;
         for(let col=1;col<=8;col++){const x=ws.getCell(row,col);x.font=F;x.border={left:col===1?thick:thin,right:col===8?thick:thin,top:i===0?thick:thin,bottom:i===9?thick:thin}}});
       r+=10}
+    const regs=regsOf(U.mois).filter(a=>!U.fe||EN(a.e)?.eq===U.fe);
+    if(regs.length){r+=1;ws.mergeCells(r,1,r,8);Object.assign(ws.getCell(r,1),{value:'RÉGULARISATIONS DU MOIS PRÉCÉDENT (absences d\'un mois déjà payé, à régulariser sur la paie de '+mlab(U.mois)+')',fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFF4B183'}},font:{...F,bold:true,size:11},alignment:{horizontal:'center',vertical:'middle',wrapText:true}});ws.getRow(r).height=30;r++;
+      ['Nom/prénom','Date réelle','Type d\'absence','Changement','Mois de paie initial','Régularisé sur','','Mention'].forEach((v,i)=>{const x=ws.getCell(r,i+1);x.value=v||null;x.font={...F,bold:true};x.border={top:thick,bottom:thin,left:thin,right:thin};x.alignment={horizontal:'center',vertical:'middle',wrapText:true}});r++;
+      for(const a of regs){const e=EN(a.e);[e?e.nom+' '+e.prenom:a.e,fds(a.k),a.nouveau||'Absence supprimée',(a.ancien||'non saisi')+' → '+(a.nouveau||'supprimé'),Mlab(a.k.slice(0,7)),Mlab(a.reg),'','À régulariser en paie · '+regTxt(a)].forEach((v,i)=>{const x=ws.getCell(r,i+1);x.value=v||null;x.font=F;x.border={top:thin,bottom:thin,left:thin,right:thin};x.alignment={vertical:'middle',wrapText:true}});r++}}
     const buf=await wb.xlsx.writeBuffer();msg.textContent='';
-    await dl.save({filename:'Preparation PAIE '+mlab(U.mois)+'.xlsx',data:buf});msg.textContent='Fichier enregistré.'}
+    await saveFile('Preparation PAIE '+mlab(U.mois)+'.xlsx',buf);msg.textContent='Fichier enregistré.'}
   catch(err){msg.textContent=err?.code==='declined'?'Téléchargement annulé.':'Le fichier n\'a pas pu être créé ('+(err?.code||err?.message||'erreur')+').'}
   finally{btn.disabled=false}}
 function swapRest(){const e=EN(draft.id),w=parse($('#sw-w').value),o=Number($('#sw-o').value),n=Number($('#sw-n').value),err=$('#sw-err');
@@ -563,32 +702,68 @@ const A={
   unok:t=>{S.rec[U.day][t.dataset.v].ok=false;save();render()},
   wk:t=>{U.day=t.dataset.v;render();const i=$('#h-'+t.dataset.e)||$('#c-'+t.dataset.e);if(i){i.closest('li')?.scrollIntoView({behavior:'smooth',block:'center'});i.focus({preventScroll:true})}},
   swaprest:()=>swapRest(),
-  toaj:t=>{const r=S.rec[U.day][t.dataset.v];r.c='AJ';r.com=(r.com?r.com+' · ':'')+'Corrigé : ANJ devenue absence justifiée';save();render()},
-  toam:t=>{const e=EN(t.dataset.v);modal(`<h2>Arrêt maladie de ${nm(e)}</h2><p class="mut" style="margin-top:0">L'absence non justifiée du ${fd(U.day)} devient un arrêt maladie (0 heure).</p><label class="f">Arrêt jusqu'au (inclus)<input type="date" id="am-au" value="${U.day}" min="${U.day}"></label><p class="mut" style="font-size:14px">Si l'arrêt dure plusieurs jours, les jours suivants sont posés en AM dans le planning : tu n'auras rien à saisir. La comptable le voit tout de suite.</p><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="doam" data-v="${e.id}">Valider l'arrêt maladie</button></div>`)},
-  doam:t=>{const e=EN(t.dataset.v),au=$('#am-au').value||U.day,r=S.rec[U.day][e.id];r.c='AM';r.h=0;r.pp=false;r.com=(r.com?r.com+' · ':'')+'Corrigé : ANJ devenue arrêt maladie'+(au>U.day?' jusqu\'au '+fd(au):'');let n=1;
-    for(let d=add(parse(U.day),1);key(d)<=au;d=add(d,1)){const k=key(d);if(!(d.getDay()%6)||FERIES.includes(k)||defPrev(e,k)==='NT')continue;(S.prev[e.id]??={})[k]='AM';if(S.rec[k]?.[e.id])delete S.rec[k][e.id];n++}
-    save();close();U.flash='Arrêt maladie enregistré pour '+e.prenom+(n>1?' : '+n+' jours d\'arrêt, hors jours de repos.':'.');render()},
   role:t=>{if(ROLES.includes(t.dataset.v))U.role=t.dataset.v;render()},tab:t=>{U.tab=t.dataset.v;render()},rt:t=>{U.rt=t.dataset.v;render()},day:t=>{U.day=t.dataset.v;render()},
   det:t=>{U.det=U.det===t.dataset.v?'':t.dataset.v;render();if(U.det)$('#det')?.scrollIntoView({behavior:'smooth'})},
   xlsx:t=>exportXlsx(t),hebdo:t=>hebdoXlsx(t),
   allp:()=>{const wk=wdays(monday(parse(U.day)))[0];S.rec[U.day]??={};for(const e of team(U.eq,U.day)){const p=ph(e,U.day);if(!p||S.val[wk]?.[e.id]||S.rec[U.day][e.id])continue;S.rec[U.day][e.id]={h:p,c:'',pp:false,com:''}}save();render()},
-  late:t=>{const id=t.dataset.v,e=EN(id),r=S.rec[U.day][id];r.c='';r.h=Math.max(0,ph(e,U.day)-.5);r.com=(r.com?r.com+' · ':'')+'Corrigé : pas absent, en retard';save();render();const i=$('#h-'+id);if(i){i.classList.add('hl');i.focus();i.select?.()}},
-  cyc:t=>{const e=EN(t.dataset.e),k=t.dataset.v,cur=shown(e,k).v,has=!!recOf(e,k);
+  cyc:t=>{const e=EN(t.dataset.e),k=t.dataset.v,cur=shown(e,k).v,has=!!recOf(e,k),am=amOn(e,k);
+    if(am){modal(`<h2>${nm(e)}</h2><p class="mut" style="margin-top:0">${fd(k)} · actuellement : <b>${esc(am.t||'AM')}</b></p><p class="note">Ce jour fait partie d'un ${esc(aT(am).toLowerCase())} du ${fds(am.du)} au ${fds(am.au)}. Pour le changer, modifie ou prolonge l'arrêt dans la rubrique « Arrêts maladie ».</p><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Fermer</button>${isPaie()?`<button class="b r" data-a="amgo" data-v="${am.id}">Voir l'arrêt</button>`:''}</div>`);return}
     modal(`<h2>${nm(e)}</h2><p class="mut" style="margin-top:0">${fd(k)} · planning type : ${esc(pv(defPrev(e,k)))} · actuellement : <b>${esc(pv(cur))}</b></p>
     <div class="row">${[...PLIST,'AJ','CSS','AT'].map(v=>`<button class="b ${v===cur?'r':'g'}" data-a="setp" data-e="${e.id}" data-k="${k}" data-v="${v}" title="${typeof v==='number'?v+' heures':esc(CN[v]?.[1]||{X:'Jour travaillé',NT:'Non travaillé','3,5':'Demi-journée'}[v])}">${esc(pv(v))}</button>`).join('')}</div>
     <div class="row" style="margin-top:12px;align-items:end"><label class="f">Autre nombre d'heures<input type="number" id="pl-h" min="0" max="12" step="0.25" value="${typeof cur==='number'?cur:''}" style="width:7em"></label><button class="b g" data-a="setp" data-e="${e.id}" data-k="${k}" data-v="h">Mettre ces heures</button></div>
-    <label class="f" style="margin-top:12px">Appliquer aussi jusqu'au (facultatif, pour une période de congés ou d'arrêt)<input type="date" id="pl-au" min="${k}" ></label>
+    <label class="f" style="margin-top:12px">Appliquer aussi jusqu'au (facultatif, pour une période de congés ou d'arrêt)<input type="date" id="pl-au" min="${k}"></label><div class="err" id="pl-err"></div>
     ${has?`<p class="note" style="font-size:14px">Saisi par l'encadrant : <b>${esc(pv(shown(e,k).v))}</b>${recOf(e,k).com?' · '+esc(recOf(e,k).com):''}. Ton choix remplace sa saisie pour ce jour.</p>`:''}
     <div class="row" style="justify-content:space-between;margin-top:14px"><button class="b g" data-a="setp" data-e="${e.id}" data-k="${k}" data-v="type">Revenir au planning type</button><button class="b g" data-a="close">Fermer</button></div>`)},
   setp:t=>{const e=EN(t.dataset.e),k0=t.dataset.k;let v=t.dataset.v;if(v==='4'||v==='5')v=Number(v);if(v==='h'){const h=Number($('#pl-h').value);if(!(h>=0)||$('#pl-h').value==='')return;v=h}
-    const au=$('#pl-au')?.value||k0;let n=0;
-    for(let d=parse(k0);key(d)<=au&&key(d)<=$('#pl-au').value;d=add(d,1)){const k=key(d);if(!(d.getDay()%6)||FERIES.includes(k))continue;if(au!==k0&&PCODES.includes(v)&&defPrev(e,k)==='NT')continue;
+    const au=$('#pl-au')?.value||k0;if(au<k0){$('#pl-err').textContent='La date « jusqu\'au » est avant le jour choisi.';return}let n=0,skip=0;
+    track(e,rangeK(k0,au),()=>{
+    for(let d=parse(k0);key(d)<=au;d=add(d,1)){const k=key(d);if(!(d.getDay()%6)||FERIES.includes(k))continue;if(au!==k0&&PCODES.includes(v)&&defPrev(e,k)==='NT')continue;if(amOn(e,k)){skip++;continue}
       S.prev[e.id]??={};const r=S.rec[k]?.[e.id];
       if(r&&v!=='type'){if(v==='NT'){delete S.rec[k][e.id];S.prev[e.id][k]='NT';if(defPrev(e,k)==='NT')delete S.prev[e.id][k]}
-        else{const was=pv(shown(e,k).v);if(CN[v]){r.c=v;r.h=0;r.pp=false}else{r.c='';r.h=typeof v==='number'?v:v==='3,5'?3.5:(e.pt[d.getDay()-1]||7)}r.byPaie=1;r.com=(r.com?r.com+' · ':'')+'Modifié par la paie : '+was+' → '+pv(v)}}
-      else if(v==='type'||v===defPrev(e,k))delete S.prev[e.id][k];else S.prev[e.id][k]=v;n++}
-    save();close();U.flash=n>1?n+' jours modifiés pour '+e.prenom+'.':'';render()},
+        else{const was=pv(shown(e,k).v);if(CN[v]){r.c=v;r.h=0;r.pp=false}else{r.c='';r.h=typeof v==='number'?v:v==='3,5'?3.5:(e.pt[d.getDay()-1]||7)}r.byPaie=1;r.com=(r.com?r.com+' · ':'')+'Modifié par la paie : '+was+' → '+pv(v);(r.hist??=[]).push({at:new Date().toISOString(),by:ME(),de:was,vers:String(pv(v))})}}
+      else if(v==='type'||v===defPrev(e,k))delete S.prev[e.id][k];else S.prev[e.id][k]=v;n++}});
+    save();close();U.flash=(n>1?n+' jours modifiés pour '+e.prenom+'.':n?'':'Aucun jour modifié.')+(skip?' '+skip+' jour'+(skip>1?'s':'')+' en arrêt maladie laissé'+(skip>1?'s':'')+' tel'+(skip>1?'s':'')+' quel'+(skip>1?'s':'')+' (à changer dans « Arrêts maladie »).':'');render()},
   ntwork:t=>{const e=EN(t.dataset.v);S.rec[U.day]??={};S.rec[U.day][e.id]={h:Math.max(...e.pt)||7,c:'',pp:false,com:'Jour non prévu, travaillé'};save();render();const i=$('#h-'+e.id);if(i){i.classList.add('hl');i.focus()}},
+  // arrêts maladie
+  amnew:()=>{if(isPaie())amForm(null)},
+  amedit:t=>{if(isPaie())amForm(S.am.find(a=>a.id===t.dataset.v))},
+  amgo:t=>{close();U.rt='am';U.aq='';U.amo='';U.ast='';U.apr='';render()},
+  amreset:()=>{U.aq='';U.amo='';U.ast='';U.apr='';render()},
+  amsave:t=>{if(!isPaie())return;const id=t.dataset.v,old=S.am.find(a=>a.id===id),eid=old?old.e:$('#am-e').value,du=$('#am-du').value,au=$('#am-au').value,ty=$('#am-t').value,com=$('#am-c').value.trim(),err=$('#am-err');
+    const m=amCheck(eid,du,au,id);if(m){err.textContent=m;return}const e=EN(eid),at=new Date().toISOString(),by=ME();
+    const ks=rangeK(old&&old.du<du?old.du:du,old&&old.au>au?old.au:au);
+    amApply(e,ks,()=>{if(old){old.hist??=[];old.hist.push({at,by,act:'modification',de:fds(old.du)+' au '+fds(old.au)+' ('+(old.t||'AM')+')',vers:fds(du)+' au '+fds(au)+' ('+ty+')'});Object.assign(old,{du,au,t:ty,com});if(!old.au0||old.au0<du)old.au0=au}
+      else S.am.push({id:uid('M'),e:eid,du,au,au0:au,t:ty,com,at,by,hist:[{at,by,act:'creation',de:'',vers:fds(du)+' au '+fds(au)}]})});
+    U.flash=(ty==='AT'?'Accident du travail':'Arrêt maladie')+' enregistré pour '+e.prenom+' '+e.nom+' du '+fds(du)+' au '+fds(au)+' : les jours prévus travaillés passent en '+ty+' dans les plannings.';render()},
+  amdel:t=>{const a=S.am.find(x=>x.id===t.dataset.v);modal(`<h2>Supprimer cet arrêt ?</h2><p>${nm(EN(a.e))} · ${esc(aT(a))} du ${fds(a.du)} au ${fds(a.au)}. Les jours reviennent au planning prévu.</p><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="amdel2" data-v="${a.id}">Supprimer</button></div>`)},
+  amdel2:t=>{if(!isPaie())return;const a=S.am.find(x=>x.id===t.dataset.v),e=EN(a.e);amApply(e,rangeK(a.du,a.au),()=>{S.am.splice(S.am.indexOf(a),1)});U.flash='Arrêt supprimé.';render()},
+  amprol:t=>{const a=S.am.find(x=>x.id===t.dataset.v),e=EN(a.e);modal(`<h2>Prolonger l'arrêt</h2><p style="margin-top:0"><b>${nm(e)}</b> · ${esc(aT(a))}</p><p>Début de l'arrêt initial : <b>${fds(a.du)}</b><br>Fin initialement prévue : <b>${fds(a.au0||a.au)}</b>${a.au0&&a.au0!==a.au?`<br>Fin actuelle : <b>${fds(a.au)}</b>`:''}</p>
+    <label class="f">Nouvelle date de fin<input type="date" id="pr-au" min="${key(add(parse(a.au),1))}" value="${key(add(parse(a.au),7))}"></label><div class="err" id="pr-err"></div>
+    <div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="amprol2" data-v="${a.id}">Enregistrer la prolongation</button></div>`)},
+  amprol2:t=>{if(!isPaie())return;const a=S.am.find(x=>x.id===t.dataset.v),e=EN(a.e),au=$('#pr-au').value,err=$('#pr-err');
+    if(!au||au<=a.au){err.textContent='La nouvelle date de fin doit être après le '+fds(a.au)+'.';return}const m=amCheck(a.e,a.du,au,a.id);if(m){err.textContent=m;return}
+    const at=new Date().toISOString(),by=ME(),de=a.au;amApply(e,rangeK(a.du,au),()=>{(a.hist??=[]).push({at,by,act:'prolongation',de:fds(de),vers:fds(au)});a.au0??=de;a.au=au});
+    U.flash='Arrêt de '+e.prenom+' prolongé jusqu\'au '+fds(au)+'.';render()},
+  amview:t=>{const a=S.am.find(x=>x.id===t.dataset.v),e=EN(a.e),L={creation:'Saisie',prolongation:'Prolongation',modification:'Modification'};
+    modal(`<h2>${nm(e)}</h2><p style="margin-top:0">${esc(aT(a))} du <b>${fds(a.du)}</b> au <b>${fds(a.au)}</b> · ${aStat(a)}${a.au0&&a.au0!==a.au?`<br>Fin initialement prévue : ${fds(a.au0)}`:''}${a.com?'<br>Commentaire : '+esc(a.com):''}</p>
+    <h3>Historique</h3><ul class="l">${(a.hist||[]).map(h=>`<li><b>${L[h.act]||esc(h.act)}</b> le ${fdt(h.at)} par ${esc(h.by)}${h.de?` : ${esc(h.de)} → ${esc(h.vers)}`:h.vers?' : '+esc(h.vers):''}</li>`).join('')}</ul>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="b g" data-a="close">Fermer</button></div>`)},
+  // préparation des paies
+  pdeb:()=>modal(`<h2>Début de préparation des paies de ${mlab(U.mois)}</h2><p>As-tu exporté le fichier Excel « Suivi du mois » ? À partir de maintenant, toute absence de ${mlab(U.mois)} saisie ou modifiée (par un encadrant ou ici) crée une alerte dans « Alertes paie ». Seul le statut « Présent » n'en crée pas.</p><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="pdeb2">Commencer la préparation</button></div>`),
+  pdeb2:()=>{if(!isPaie())return;const p=S.prm.paie[U.mois]??={};p.debut=new Date().toISOString();p.debutPar=ME();save();close();U.flash='Préparation des paies de '+mlab(U.mois)+' commencée : les nouvelles absences seront signalées.';render()},
+  pfin:()=>modal(`<h2>Paies de ${mlab(U.mois)} terminées ?</h2><p>Les bulletins de ${mlab(U.mois)} sont finalisés. Ensuite, toute absence de ${mlab(U.mois)} saisie ou modifiée sera reportée automatiquement dans les régularisations de ${mlab(ymAdd(U.mois,1))}. Elle restera à sa vraie date dans le planning.</p><div class="row" style="justify-content:flex-end"><button class="b g" data-a="close">Annuler</button><button class="b r" data-a="pfin2">Paies terminées</button></div>`),
+  pfin2:()=>{if(!isPaie())return;const p=S.prm.paie[U.mois]??={};p.fin=new Date().toISOString();p.finPar=ME();save();close();U.flash='Paies de '+mlab(U.mois)+' terminées.';render()},
+  // alertes
+  alrA:t=>{if(!isPaie())return;const a=S.alr.find(x=>x.id===t.dataset.v);a.etat='courant';(a.hist??=[]).push({at:new Date().toISOString(),by:ME(),d:'Prise en compte sur la paie de '+mlab(a.k.slice(0,7))});save();render()},
+  alrB:t=>{if(!isPaie())return;const a=S.alr.find(x=>x.id===t.dataset.v);a.etat='report';a.reg=ymAdd(a.k.slice(0,7),1);(a.hist??=[]).push({at:new Date().toISOString(),by:ME(),d:'Reportée sur la paie de '+mlab(a.reg)});save();U.flash='Absence reportée : elle apparaîtra dans les régularisations du suivi de '+mlab(a.reg)+'.';render()},
+  alrok:t=>{if(!isPaie())return;const id=t.dataset.v;if(!S.alr.some(a=>a.id===id))S.alr.push({id,kind:id.split('|')[0],etat:'traitee',at:new Date().toISOString(),by:ME()});save();render()},
+  alrv:t=>{const a=S.alr.find(x=>x.id===t.dataset.v),e=EN(a.e);modal(`<h2>${nm(e)} · ${fds(a.k)}</h2><p style="margin-top:0">${esc(a.ancien||'rien')} → <b>${esc(a.nouveau||'rien')}</b>, saisi par ${esc(a.by)} le ${fdt(a.at)}</p><h3>Décisions</h3><ul class="l">${(a.hist||[]).map(h=>`<li>${fdt(h.at)} · ${esc(h.by)} : ${esc(h.d)}</li>`).join('')||'<li class="mut">Aucune.</li>'}</ul><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="b g" data-a="close">Fermer</button></div>`)},
+  // primes paniers et filtres
+  ppo:t=>{U.ppo=!t.parentElement.open},
+  ppauto:t=>{if(!isPaie())return;delete S.prm.ppm[U.mois]?.[t.dataset.v];save();render()},
+  ppsave:()=>{if(!isPaie())return;const m=Number(String($('#pp-m').value).replace(',','.')),d=$('#pp-d').value,err=$('#pp-err');if(!(m>0)){err.textContent='Indique le nouveau montant.';return}if(!d){err.textContent='Indique la date de prise d\'effet.';return}
+    S.prm.panier=S.prm.panier.filter(r=>r.du!==d);S.prm.panier.push({du:d,m,at:new Date().toISOString(),by:ME()});save();U.flash='Prime panier à '+eur(m)+' à partir du '+fds(d)+'. Les mois précédents gardent leur montant.';render()},
+  sreset:()=>{for(const k of ['sq','sse','sct','sasp','sst','sd1','sd2','sf1','sf2'])U[k]='';render()},
   resetprev:()=>{for(const e of S.emp.filter(e=>!U.fe||e.eq===U.fe))for(const k of MONTH)if(S.prev[e.id])delete S.prev[e.id][k];save();render()},
   sign:t=>{const e=EN(t.dataset.v),wk=wdays(monday(parse(U.day))),s=tot(e,wk);padModal(`<h2>Feuille de présence de ${nm(e)}</h2><p class="mut">Semaine du ${fd(wk[0])} : ${s.j} jours, ${nf(s.f)} h faites pour ${nf(s.p)} h prévues (${sg(s.d)} h), ${s.pp} P.P${Object.entries(s.c).filter(([c,n])=>n).map(([c,n])=>', '+n+' j '+c).join('')}.</p><p><b>${esc(e.prenom)}, signe avec ton doigt : bon pour accord.</b></p>`,'dosign',e.id)},
   clr:()=>{if(!pad2)return;pad2.x.clearRect(0,0,pad2.c.width,pad2.c.height);pad2.ink=false;$('#sgo').disabled=true},
@@ -604,14 +779,15 @@ const A={
   acc:t=>{const q=S.req.find(x=>x.id===t.dataset.v);q.etat='accepte';q.dirAt=stamp();save();U.flash='Congés acceptés : le solde de '+EN(q.e).prenom+' baisse de '+nbJ(q.du,q.au)+' jours.';render()},
   ref:t=>{const q=S.req.find(x=>x.id===t.dataset.v);q.etat='refuse';q.dirAt=stamp();save();render()},
   edit:t=>{const e=EN(t.dataset.v);draft=e?JSON.parse(JSON.stringify(e)):{id:'',nom:'',prenom:'',eq:TEAMS[0][0],asp:'',debut:TK,fin:TK,pt:[7,7,7,7,0],repos:'Vendredi',dph:false,sortie:false,cpSage:0,recup0:0};empForm()},
-  savee:()=>{const v=i=>$(i).value;const d=draft;Object.assign(d,{nom:v('#m-nom').trim().toUpperCase(),prenom:v('#m-pre').trim(),eq:v('#m-eq'),asp:v('#m-asp'),debut:v('#m-deb'),fin:v('#m-fin'),pt:[0,1,2,3,4].map(i=>Number(v('#m-pt-'+i))||0),repos:v('#m-rep'),dph:$('#m-dph').checked,sortie:$('#m-sor').checked,cpSage:Number(v('#m-cp'))||0,recup0:Number(v('#m-rc'))||0});
+  savee:()=>{const v=i=>$(i).value;const d=draft;Object.assign(d,{nom:v('#m-nom').trim().toUpperCase(),prenom:v('#m-pre').trim(),eq:v('#m-eq'),asp:v('#m-asp'),contrat:v('#m-ct'),debut:v('#m-deb'),fin:v('#m-fin'),pt:[0,1,2,3,4].map(i=>Number(v('#m-pt-'+i))||0),repos:v('#m-rep'),dph:$('#m-dph').checked,sortie:$('#m-sor').checked,cpSage:Number(v('#m-cp'))||0,recup0:Number(v('#m-rc'))||0});
     if(!d.nom||!d.debut){$('#m-err').textContent='Le nom et la date de début sont nécessaires.';return}if(d.id){S.emp[S.emp.findIndex(e=>e.id===d.id)]=d}else{d.id='N'+Date.now();S.emp.push(d)}save();close();render()},
   copy:()=>{navigator.clipboard.writeText(U._tsv).then(()=>{$('#cpmsg').textContent='Copié. Colle dans Excel avec Ctrl+V.'},()=>{$('#cpmsg').textContent='La copie est bloquée ici.'})},
   reset:()=>{try{localStorage.removeItem(LS)}catch(e){}S=seed();render()}
 };
 document.addEventListener('click',ev=>{const t=ev.target.closest('[data-a]');if(t&&A[t.dataset.a])A[t.dataset.a](t);else if(ev.target.id==='modal')close()});
-document.addEventListener('change',ev=>{const t=ev.target;if(t.id==='imp'){const f=t.files[0];if(f){const fr=new FileReader();fr.onload=()=>importCSV(String(fr.result));fr.readAsText(f)}t.value='';return}
+document.addEventListener('change',ev=>{const t=ev.target;if(t.dataset.live)return;if(t.dataset.ppf){setPP(t);return}if(t.id==='imp'){const f=t.files[0];if(f){const fr=new FileReader();fr.onload=()=>importCSV(String(fr.result));fr.readAsText(f)}t.value='';return}
   if(t.dataset.f&&t.closest('#app'))setRec(t);else if(t.dataset.u){U[t.dataset.u]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.u==='eq')U.day=TK;render()}else if(t.dataset.p){if(t.dataset.k)S.prm.vday[t.dataset.k]=Number(t.value);else S.prm[t.dataset.p]=t.value;save();render()}});
+document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.live&&t.dataset.u){U[t.dataset.u]=t.value;const id=t.id,pos=t.selectionStart;render();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape')close()});
 demarrer();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
